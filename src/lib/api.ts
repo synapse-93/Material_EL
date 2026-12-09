@@ -1,30 +1,14 @@
-import type {
-  ComponentId,
-  EngineEvaluationResult,
-  HardConstraints,
-  TOPSISWeights,
-} from "../engine";
+import type { PredictionRequest, PredictionResult, ProfileId } from "../engine";
 
 export interface HealthStatus {
   ok: boolean;
   aiConfigured: boolean;
   model: string;
+  engineVersion?: string;
 }
 
 export interface ParseMissionResponse {
-  component_id: ComponentId;
-  hard_constraints: {
-    require_non_conductive: boolean;
-    min_yield_strength_mpa: number | null;
-    min_youngs_modulus_gpa: number | null;
-    min_ductility_pct: number | null;
-    min_fracture_toughness_mpa_m05: number | null;
-    max_density_g_cm3: number | null;
-    max_cost_inr: number | null;
-    min_service_temp_c: number | null;
-    allowed_processes: string[] | null;
-  };
-  weights: TOPSISWeights;
+  prediction_request: PredictionRequest;
   reasoning: string;
   source: "gemini" | "deterministic-fallback";
 }
@@ -34,6 +18,7 @@ export interface TradeoffBriefingResponse {
   winner_verdict: string;
   runner_up_comparison: string;
   pitfall_warnings: string[];
+  validation_checklist: string[];
   disqualification_note: string;
   category_insight: string;
   source: "gemini" | "deterministic-fallback";
@@ -47,10 +32,10 @@ export async function fetchHealth(): Promise<HealthStatus> {
   return res.json() as Promise<HealthStatus>;
 }
 
-export async function parseMissionBrief(payload: {
+export async function parseMissionQuery(payload: {
   brief: string;
-  selected_chips: string[];
-  current_component_id: ComponentId;
+  selected_chips?: string[];
+  current_profile_id?: ProfileId;
 }): Promise<ParseMissionResponse> {
   const res = await fetch("/api/parse-mission", {
     method: "POST",
@@ -64,51 +49,20 @@ export async function parseMissionBrief(payload: {
   return res.json() as Promise<ParseMissionResponse>;
 }
 
-export function nullableConstraintsToHardConstraints(
-  hc: ParseMissionResponse["hard_constraints"]
-): HardConstraints {
-  const out: HardConstraints = {
-    require_non_conductive: hc.require_non_conductive,
-  };
-  if (hc.min_yield_strength_mpa !== null)
-    out.min_yield_strength_mpa = hc.min_yield_strength_mpa;
-  if (hc.min_youngs_modulus_gpa !== null)
-    out.min_youngs_modulus_gpa = hc.min_youngs_modulus_gpa;
-  if (hc.min_ductility_pct !== null)
-    out.min_ductility_pct = hc.min_ductility_pct;
-  if (hc.min_fracture_toughness_mpa_m05 !== null)
-    out.min_fracture_toughness_mpa_m05 = hc.min_fracture_toughness_mpa_m05;
-  if (hc.max_density_g_cm3 !== null)
-    out.max_density_g_cm3 = hc.max_density_g_cm3;
-  if (hc.max_cost_inr !== null) out.max_cost_inr = hc.max_cost_inr;
-  if (hc.min_service_temp_c !== null)
-    out.min_service_temp_c = hc.min_service_temp_c;
-  if (hc.allowed_processes !== null && hc.allowed_processes.length > 0) {
-    out.allowed_processes = hc.allowed_processes;
-  }
-  return out;
-}
-
 export async function explainTradeoffs(
-  evaluation: EngineEvaluationResult,
+  result: Extract<PredictionResult, { ok: true }>,
   signal?: AbortSignal
 ): Promise<TradeoffBriefingResponse> {
   const body = {
-    component_id: evaluation.component.id,
-    component_name: evaluation.component.name,
-    ashby_formula_label: evaluation.component.ashby_formula_label,
-    ashby_unit: evaluation.component.ashby_unit,
-    weights: evaluation.weights,
-    passed_count: evaluation.passed.length,
-    disqualified_count: evaluation.disqualified.length,
-    overall_top3: evaluation.overallTop3.map((r) => ({
+    audit_trace: result.audit_trace,
+    overall_top3: result.ranked.slice(0, 3).map((r) => ({
       rank: r.rank,
       id: r.material.id,
       name: r.material.name,
       category: r.material.category,
-      topsis_score: Number(r.topsisScore.toFixed(4)),
-      ashby_index: Number(r.ashbyIndex.toFixed(3)),
-      is_pareto_optimal: r.isParetoOptimal,
+      topsis_score: Number(r.topsis_score.toFixed(4)),
+      ashby_index: Number(r.ashby_index.toFixed(3)),
+      is_pareto_optimal: r.is_pareto_optimal,
       density_g_cm3: r.material.density_g_cm3,
       youngs_modulus_gpa: r.material.youngs_modulus_gpa,
       yield_strength_mpa: r.material.yield_strength_mpa,
@@ -116,42 +70,48 @@ export async function explainTradeoffs(
       fracture_toughness_mpa_m05: r.material.fracture_toughness_mpa_m05,
       max_service_temp_c: r.material.max_service_temp_c,
       melting_or_tg_c: r.material.melting_or_tg_c,
-      cost_per_kg_inr: r.material.cost_per_kg_inr,
-      machinability_rating: r.material.machinability_rating,
+      cost_inr_per_kg: r.material.cost_inr_per_kg,
+      machinability_1_to_5: r.material.machinability_1_to_5,
       is_electrically_conductive: r.material.is_electrically_conductive,
       processes: r.material.processes,
       known_pitfalls: r.material.known_pitfalls,
     })),
-    category_top3: {
-      stress_limit: evaluation.categoryTop3.stressLimit.entries.map((e) => ({
+    category_leaders: {
+      stress_limit: result.category_leaders.stress_limit.entries.map((e) => ({
         rank: e.rank,
-        materialName: e.materialName,
-        metricDisplay: e.metricDisplay,
+        material_name: e.material_name,
+        metric_display: e.metric_display,
       })),
-      ductility_impact: evaluation.categoryTop3.ductilityImpact.entries.map(
+      ductility_impact: result.category_leaders.ductility_impact.entries.map(
         (e) => ({
           rank: e.rank,
-          materialName: e.materialName,
-          metricDisplay: e.metricDisplay,
+          material_name: e.material_name,
+          metric_display: e.metric_display,
         })
       ),
       stiffness_to_weight:
-        evaluation.categoryTop3.stiffnessToWeight.entries.map((e) => ({
+        result.category_leaders.stiffness_to_weight.entries.map((e) => ({
           rank: e.rank,
-          materialName: e.materialName,
-          metricDisplay: e.metricDisplay,
+          material_name: e.material_name,
+          metric_display: e.metric_display,
         })),
-      thermal_limit: evaluation.categoryTop3.thermalLimit.entries.map((e) => ({
+      thermal_limit: result.category_leaders.thermal_limit.entries.map((e) => ({
         rank: e.rank,
-        materialName: e.materialName,
-        metricDisplay: e.metricDisplay,
+        material_name: e.material_name,
+        metric_display: e.metric_display,
       })),
     },
-    disqualified_sample: evaluation.disqualified.slice(0, 12).map((d) => ({
+    disqualified_sample: result.disqualified.slice(0, 10).map((d) => ({
       name: d.material.name,
       category: d.material.category,
       reasons: d.reasons,
     })),
+    relaxation_suggestions: result.relaxation_suggestions
+      .slice(0, 4)
+      .map((s) => ({
+        label: s.label,
+        action_description: s.action_description,
+      })),
   };
 
   const res = await fetch("/api/explain-tradeoffs", {
@@ -160,6 +120,7 @@ export async function explainTradeoffs(
     body: JSON.stringify(body),
     signal,
   });
+
   if (!res.ok) {
     const errText = await res.text();
     throw new Error(`Explain trade-offs failed (${res.status}): ${errText}`);

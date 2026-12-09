@@ -2,14 +2,23 @@
 
 @layer base {
   :root {
-    --font-sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
-    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --bg-canvas: #ffffff;
+    --bg-rail: #fafafa;
+    --bg-surface: #f7f7f8;
+    --bg-hover: #f4f4f5;
+    --ink-primary: #0a0a0a;
+    --ink-secondary: #52525b;
+    --ink-muted: #71717a;
+    --border-hairline: #e4e4e7;
+    --border-strong: #0a0a0a;
+    --font-sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   }
 
   body {
     font-family: var(--font-sans);
-    background-color: #020617;
-    color: #e2e8f0;
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
   }
 
   .font-mono-num {
@@ -18,39 +27,34 @@
   }
 }
 
-.blueprint-grid {
-  background-image:
-    linear-gradient(to right, rgba(56, 189, 248, 0.055) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(56, 189, 248, 0.055) 1px, transparent 1px);
-  background-size: 24px 24px;
-}
-
-/* Crisp technical range sliders */
-input[type="range"].eng-slider {
+/* Monochrome editorial range slider */
+input[type="range"].mono-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 4px;
-  border-radius: 2px;
-  background: #1e293b;
+  height: 2px;
+  border-radius: 9999px;
+  background: #d4d4d8;
   outline: none;
 }
 
-input[type="range"].eng-slider::-webkit-slider-thumb {
+input[type="range"].mono-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 2px;
-  background: #38bdf8;
-  border: 1px solid #020617;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #0a0a0a;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 1px #0a0a0a;
   cursor: pointer;
 }
 
-input[type="range"].eng-slider::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
-  border-radius: 2px;
-  background: #38bdf8;
-  border: 1px solid #020617;
+input[type="range"].mono-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #0a0a0a;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 1px #0a0a0a;
   cursor: pointer;
 }

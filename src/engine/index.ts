@@ -1,9 +1,17 @@
-export * from "./types";
-export { filterMaterials } from "./filter";
-export { computeAshbyIndex, getAshbyMetadata } from "./ashby";
-export { normalizeWeights, rankWithTOPSIS } from "./topsis";
+export * from "./schema";
+export { filterMaterials, summarizeActiveConstraints } from "./filter";
 export {
-  computeCategoryTop3,
-  computeParetoFrontier,
-  evaluateMaterials,
-} from "./rankings";
+  ASHBY_PRESET_EXPRESSIONS,
+  computeAshbyIndex,
+  describeAshbyFormula,
+  resolveAshbyExpression,
+} from "./ashby";
+export { rankWithTOPSIS } from "./topsis";
+export { extractSortedParetoFrontier, flagParetoFrontier } from "./pareto";
+export {
+  buildCustomRequest,
+  buildPresetRequest,
+  COMPONENT_PRESETS,
+  runMaterialPrediction,
+  type PresetDescriptor,
+} from "./orchestrator";

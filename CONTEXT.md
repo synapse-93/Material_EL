@@ -3,34 +3,34 @@
 > Keep strictly under **120 lines**. Update at the end of every phase or session.
 
 ## Current Phase
-- **Phase 0: Architecture & Portable Agent Docs — COMPLETE**
-- **Next Up: Phase 1 — Workspace Reconciliation, Verified Dataset, Deterministic Engine & Verification**
+- **Phase 2: General-Purpose Prediction Engine v2.0 + Monochrome Stitch Editorial UI — COMPLETE**
 
 ## Completed
-- Inspected workspace layout and existing assets without modifying application code.
-- Created/updated portable, model-agnostic documentation system:
-  - `AGENTS.md` (invariants, code/UI rules, session start/handoff protocol)
-  - `ARCHITECTURE.md` (Next.js App Router blueprint, exact TS interfaces, ASCII data flow, API JSON contracts)
-  - `CONTEXT.md` (live session state)
-  - `README.md` (human quickstart, `.env.local` setup, verification commands)
+- **General-Purpose Deterministic Engine (`src/engine/`, v2.0.0)**:
+  - `schema.ts`: Strict Zod runtime validation for `MaterialRecord`, `PredictionRequest` (5 UAV presets + `"custom"` safe structured Ashby expressions without `eval()`), `HardConstraints`, auto-normalizing `PriorityWeights`, and structured validation errors.
+  - `filter.ts`: Hard-constraint gate with structured rejection tags (`CONDUCTIVITY / RF`, `COST`, `THERMAL`, `STRENGTH`, etc.), exact numeric deficits/overages, and zero-survivor single-constraint `relaxation_suggestions[]` targeting ≥3 unlocked candidates.
+  - `ashby.ts`: Safe physics index evaluator (`numerator^exp / denominator^exp`) with divide-by-zero guards, custom `unit` override support, and exact formula/unit formatting.
+  - `topsis.ts`: Vector-normalized TOPSIS hardened for `passing.length === 1` (`C_i = 1.0`), zero-variance columns (skipped without division by zero), all-zero weights fallback, and `[0, 1]` clamping.
+  - `pareto.ts`: 2D non-dominated frontier (`min cost_inr_per_kg`, `max ashby_index`) sorted ascending by cost.
+  - `orchestrator.ts`: Single pure entry point `runMaterialPrediction(request, catalog)` returning versioned `PredictionResult` + deterministic FNV-1a `audit_trace`.
+- **Grounded AI Express Backend (`server/index.ts`)**:
+  - `POST /api/parse-mission` maps ANY plain-English engineering query to preset or `custom` `PredictionRequest`, validated against `schema.ts`, with deterministic offline fallback.
+  - `POST /api/explain-tradeoffs` accepts deterministic `PredictionResult` JSON only; outputs grounded narrative + 3-point validation checklist + offline fallback.
+- **Monochrome Apple-Inspired Editorial UI (from Stitch `projects/11389570099841048899`)**:
+  - Pure `#FFFFFF` canvas, `#FAFAFA` 300px sticky `ControlRail` (`Simple | Technical`, NL query, 5 presets + `Custom Material Query`, formula builder, collapsible Hard Constraints, 4-slider `Σ = 1.00` weights).
+  - `StatusStrip`, `RankedShortlistTable` (editorial list with monochrome `C_i` bars + zero-survivor `"Relax Constraints"` banner), monochrome `AshbyParetoChart` (`Linear X | Log X`), 2-column `GroundedBriefing`, and `SlideOverDrawer` (`Disqualified`, `Compare (up to 3)`, `Category Leaders`, `Datasheet Inspect`).
+- **Verification**:
+  - `npm run test:engine` passed all 7 test cases (Rotor Arm, Electronics Bay RF gate, custom high-temp bracket `σ_y / ρ` `≥ 250°C`, 0 survivors, 1 survivor, zero-variance TOPSIS, malformed input validation).
+  - `npm run build` (`tsc --noEmit && vite build`) exited `0`.
+  - `npx tsx scripts/test-api.ts` verified live `/api/health`, `/api/parse-mission`, and `/api/explain-tradeoffs` in offline fallback mode.
 
 ## Key Decisions
-- **Strict Math vs. AI Boundary**: Deterministic TypeScript (`src/lib/engine.ts`) owns all screening, Ashby physics indices, TOPSIS ranking, and Pareto optimality. Gemini (`@google/genai`) is strictly limited to NL mission parsing and grounded trade-off explanation with flat JSON Schemas + Zod validation.
-- **Zero-Crash Demos**: Both API routes include deterministic server-side fallbacks when `GEMINI_API_KEY` is absent or unavailable.
-- **Target Stack**: Next.js App Router, TypeScript (`strict: true`), Tailwind CSS, Recharts, `@google/genai`, Zod.
-- **UI Philosophy**: Minimal, high-contrast engineering-editorial workbench (`tabular-nums`, crisp hairline borders, no generic AI gradient cards).
+- Kept existing Vite + React + Tailwind v4 + Recharts + Express stack intact (zero database added).
+- Canonicalized `cost_inr_per_kg` and `machinability_1_to_5` in `schema.ts` while normalizing existing JSON transparently via `parseMaterialCatalog()`.
+- Strictly light-mode monochrome design (`#FFFFFF`, `#FAFAFA`, `#F7F7F8`, `#0A0A0A`, `#52525B`, `#E4E4E7`, Inter + JetBrains Mono).
 
 ## Known Issues / Blockers
-- **Existing Prototype on Disk**: Workspace currently contains an earlier Vite + Express implementation (`vite.config.ts`, `index.html`, `server/index.ts`, `src/engine/*`, `src/App.tsx`, `src/components/*`), raw CSV/JSON sources archived in `_raw_archive/`, and a 40-material dataset in `src/data/materials.json` (`cost_per_kg_inr`, `machinability_rating`) + `src/data/components.json`.
-- **Schema / Stack Alignment Needed in Phase 1**:
-  1. Reconcile stack choice: migrate to Next.js App Router (`src/app/api/*`, `src/lib/engine.ts`) or confirm keeping Vite+Express.
-  2. Standardize field names (`cost_inr_per_kg` / `machinability_1_to_5` vs. existing `cost_per_kg_inr` / `machinability_rating`) across `src/data/materials.json`, `src/lib/engine.ts`, and `scripts/verify-engine.ts`.
-  3. Confirm whether `_raw_archive/` should be renamed/copied to `reference/` or kept gitignored.
+- None. Add `GEMINI_API_KEY` to `.env` to switch from `deterministic-fallback` to live Gemini structured outputs.
 
 ## Exact Next Step
-Execute **Phase 1**:
-1. Reconcile workspace cleanly to the Next.js App Router scaffold (preserving curated source data from `_raw_archive/` into `reference/` as needed and removing obsolete Vite/Express boilerplate).
-2. Finalize verified `src/data/materials.json` (35–45 UAV materials) and `src/data/components.json` (5 UAV components) matching `ARCHITECTURE.md` field names exactly.
-3. Consolidate pure deterministic engine in `src/lib/engine.ts` (`filterCandidates`, `computeAshbyIndex`, `rankWithTOPSIS`, `computeParetoFrontier`, `computeCategoryTop3`).
-4. Implement and pass `npx tsx scripts/verify-engine.ts` (Rotor Arm CFRP #1 + Pareto checks; Electronics Bay disqualifying CFRP & all metals with explicit RF/conductivity reasons).
-5. Update `CONTEXT.md` upon Phase 1 completion.
+- Optional visual browser QA on `http://localhost:5173`, add `GEMINI_API_KEY` in `.env` for live LLM testing, or expand `src/data/materials.json` with additional non-UAV industrial alloys/ceramics.

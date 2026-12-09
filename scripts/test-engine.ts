@@ -1,172 +1,278 @@
 import assert from "node:assert/strict";
 import materialsJson from "../src/data/materials.json";
-import componentsJson from "../src/data/components.json";
 import {
-  computeAshbyIndex,
-  evaluateMaterials,
-  type Material,
-  type UAVComponentProfile,
+  buildCustomRequest,
+  buildPresetRequest,
+  parseMaterialCatalog,
+  runMaterialPrediction,
+  type MaterialRecord,
 } from "../src/engine";
 
-const materials = materialsJson as Material[];
-const components = componentsJson as UAVComponentProfile[];
+const catalogResult = parseMaterialCatalog(materialsJson);
+assert.equal(catalogResult.ok, true, "Catalog must pass strict Zod validation");
+if (!catalogResult.ok) throw new Error("Invalid catalog");
+const catalog = catalogResult.data;
+console.log(`[PASS] Catalog validated via schema.ts: ${catalog.length} materials.`);
 
-function getComponent(id: UAVComponentProfile["id"]): UAVComponentProfile {
-  const c = components.find((item) => item.id === id);
-  assert.ok(c, `Missing component profile: ${id}`);
-  return c;
-}
-
-// 1. Dataset Schema Verification
-assert.ok(
-  materials.length >= 35 && materials.length <= 50,
-  `Expected 35-50 materials, found ${materials.length}`
-);
-for (const m of materials) {
-  assert.ok(m.id && m.name && m.category && m.source_ref);
-  assert.ok(m.density_g_cm3 > 0);
-  assert.ok(m.youngs_modulus_gpa > 0);
-  assert.ok(m.yield_strength_mpa > 0);
-  assert.ok(m.elongation_at_break_pct > 0);
-  assert.ok(m.fracture_toughness_mpa_m05 > 0);
-  assert.ok(m.max_service_temp_c > 0);
-  assert.ok(m.melting_or_tg_c > 0);
-  assert.equal(typeof m.is_electrically_conductive, "boolean");
-  assert.ok(m.cost_per_kg_inr > 0);
-  assert.ok(m.processes.length > 0);
-  assert.ok(m.machinability_rating >= 1 && m.machinability_rating <= 5);
-  assert.ok(m.known_pitfalls.length >= 2 && m.known_pitfalls.length <= 3);
-  assert.ok(m.uav_use_cases.length > 0);
-}
-console.log(`[PASS] Dataset verified: ${materials.length} UAV materials across 4 families.`);
-
-// 2. Test 1: Rotor Arm — CFRP #1 with Al 7075 / G10 as viable trade-offs
-const rotorArm = getComponent("rotor_arm");
-const rotorResult = evaluateMaterials(materials, rotorArm);
+// ------------------------------------------------------------------
+// TEST 1: Rotor Arm Preset
+// ------------------------------------------------------------------
+const rotorRes = runMaterialPrediction(buildPresetRequest("rotor_arm"), catalog);
+assert.equal(rotorRes.ok, true);
+if (!rotorRes.ok) throw new Error("Rotor arm prediction failed");
 
 assert.ok(
-  rotorResult.overallTop3[0].material.id.startsWith("cfrp_"),
-  `Expected CFRP #1 for rotor_arm, got ${rotorResult.overallTop3[0].material.name}`
+  rotorRes.ranked[0].material.id.startsWith("cfrp_"),
+  `Expected CFRP #1 for rotor_arm, got ${rotorRes.ranked[0].material.name}`
 );
-
-const al7075Rank = rotorResult.ranked.find((r) => r.material.id === "al_7075_t6");
-const g10Rank = rotorResult.ranked.find((r) => r.material.id === "g10_fr4");
-assert.ok(al7075Rank, "Expected Aluminum 7075-T6 to pass as rotor_arm trade-off");
-assert.ok(g10Rank, "Expected G10 / FR-4 to pass as rotor_arm cost/RF trade-off");
-
-// Verify Pareto optimality invariant
-for (const p of rotorResult.paretoFrontier) {
-  assert.equal(p.isParetoOptimal, true);
-  for (const other of rotorResult.ranked) {
-    const dominated =
-      other.material.cost_per_kg_inr <= p.material.cost_per_kg_inr &&
-      other.ashbyIndex >= p.ashbyIndex &&
-      (other.material.cost_per_kg_inr < p.material.cost_per_kg_inr ||
-        other.ashbyIndex > p.ashbyIndex);
-    assert.equal(dominated, false, `Pareto member ${p.material.id} dominated by ${other.material.id}`);
+assert.ok(rotorRes.pareto_frontier.length >= 2);
+// Verify Pareto frontier is sorted by ascending cost and strictly non-dominated
+for (let i = 1; i < rotorRes.pareto_frontier.length; i++) {
+  assert.ok(
+    rotorRes.pareto_frontier[i].material.cost_inr_per_kg >=
+      rotorRes.pareto_frontier[i - 1].material.cost_inr_per_kg,
+    "Pareto frontier must be sorted ascending by cost"
+  );
+}
+for (const p of rotorRes.pareto_frontier) {
+  for (const other of rotorRes.ranked) {
+    const isDominated: boolean =
+      other.material.cost_inr_per_kg <= p.material.cost_inr_per_kg &&
+      other.ashby_index >= p.ashby_index &&
+      (other.material.cost_inr_per_kg < p.material.cost_inr_per_kg ||
+        other.ashby_index > p.ashby_index);
+    if (isDominated) {
+      throw new Error(
+        `Pareto point ${p.material.id} dominated by ${other.material.id}`
+      );
+    }
   }
 }
 
-console.log("\n=== TEST 1: ROTOR ARM (beam_stiffness: E^0.5 / ρ) ===");
+console.log("\n=== TEST 1: ROTOR ARM PRESET ===");
 console.log(
-  `Passed: ${rotorResult.passed.length} | Disqualified: ${rotorResult.disqualified.length} | Pareto Frontier: ${rotorResult.paretoFrontier.length}`
+  `Formula: ${rotorRes.ashby.formula_string} [${rotorRes.ashby.unit_string}] | Hash: #${rotorRes.audit_trace.input_hash}`
 );
-console.log("Overall Top 3 (TOPSIS Winners):");
-for (const r of rotorResult.overallTop3) {
+console.log(
+  `Passing: ${rotorRes.passing.length} | Disqualified: ${rotorRes.disqualified.length} | Pareto: ${rotorRes.pareto_frontier.length}`
+);
+for (const r of rotorRes.ranked.slice(0, 3)) {
   console.log(
-    `  #${r.rank} ${r.material.name} | C_i=${r.topsisScore.toFixed(4)} | Ashby=${r.ashbyIndex.toFixed(3)} ${rotorArm.ashby_unit} | ₹${r.material.cost_per_kg_inr}/kg | Pareto=${r.isParetoOptimal}`
-  );
-}
-console.log("Key Trade-Off Candidates (Cost / Machinability / RF):");
-console.log(
-  `  #${al7075Rank.rank} ${al7075Rank.material.name} | C_i=${al7075Rank.topsisScore.toFixed(4)} | Ashby=${al7075Rank.ashbyIndex.toFixed(3)} | ₹${al7075Rank.material.cost_per_kg_inr}/kg | Machinability=${al7075Rank.material.machinability_rating}/5`
-);
-console.log(
-  `  #${g10Rank.rank} ${g10Rank.material.name} | C_i=${g10Rank.topsisScore.toFixed(4)} | Ashby=${g10Rank.ashbyIndex.toFixed(3)} | ₹${g10Rank.material.cost_per_kg_inr}/kg | Non-Conductive=${!g10Rank.material.is_electrically_conductive}`
-);
-console.log("Independent Category Top 1 Leaders:");
-console.log(
-  `  Stress Limit:       ${rotorResult.categoryTop3.stressLimit.entries[0].materialName} (${rotorResult.categoryTop3.stressLimit.entries[0].metricDisplay})`
-);
-console.log(
-  `  Ductility / Impact: ${rotorResult.categoryTop3.ductilityImpact.entries[0].materialName} (${rotorResult.categoryTop3.ductilityImpact.entries[0].metricDisplay})`
-);
-console.log(
-  `  Stiffness/Weight:   ${rotorResult.categoryTop3.stiffnessToWeight.entries[0].materialName} (${rotorResult.categoryTop3.stiffnessToWeight.entries[0].metricDisplay})`
-);
-console.log(
-  `  Thermal Limit:      ${rotorResult.categoryTop3.thermalLimit.entries[0].materialName} (${rotorResult.categoryTop3.thermalLimit.entries[0].metricDisplay})`
-);
-
-// 3. Test 2: Electronics Bay — Disqualifies CFRP and ALL Metals with explicit reasons
-const electronicsBay = getComponent("electronics_bay");
-const elecResult = evaluateMaterials(materials, electronicsBay);
-
-assert.equal(electronicsBay.default_hard_constraints.require_non_conductive, true);
-for (const m of elecResult.passed) {
-  assert.equal(
-    m.is_electrically_conductive,
-    false,
-    `Conductive material ${m.id} passed electronics_bay!`
-  );
-  assert.notEqual(
-    m.category,
-    "Metals",
-    `Metal ${m.id} unexpectedly passed electronics_bay!`
+    `  #${r.rank} ${r.material.name} | C_i=${r.topsis_score.toFixed(4)} | Ashby=${r.ashby_index.toFixed(2)} | ₹${r.material.cost_inr_per_kg}/kg | Pareto=${r.is_pareto_optimal}`
   );
 }
 
-const allMetalsAndCfrp = materials.filter(
+// ------------------------------------------------------------------
+// TEST 2: Electronics Bay RF Non-Conductive Hard Gate
+// ------------------------------------------------------------------
+const elecRes = runMaterialPrediction(
+  buildPresetRequest("electronics_bay"),
+  catalog
+);
+assert.equal(elecRes.ok, true);
+if (!elecRes.ok) throw new Error("Electronics bay prediction failed");
+
+for (const m of elecRes.passing) {
+  assert.equal(m.is_electrically_conductive, false);
+  assert.notEqual(m.category, "Metals");
+}
+const cfrpAndMetals = catalog.filter(
   (m) => m.category === "Metals" || m.id.startsWith("cfrp_")
 );
-assert.ok(allMetalsAndCfrp.length >= 15);
-for (const m of allMetalsAndCfrp) {
-  const dq = elecResult.disqualified.find((d) => d.material.id === m.id);
-  assert.ok(dq, `Expected ${m.id} to be disqualified for electronics_bay`);
+for (const m of cfrpAndMetals) {
+  const dq = elecRes.disqualified.find((d) => d.material.id === m.id);
+  assert.ok(dq, `Expected ${m.id} to be disqualified`);
   assert.ok(
-    dq.reasons.some((r) => /conductive/i.test(r) && /rf|gnss/i.test(r)),
-    `Missing conductivity/RF reason for ${m.id}: ${dq.reasons.join(" | ")}`
+    dq.structured_reasons.some((r) => r.rule === "require_non_conductive"),
+    `Missing require_non_conductive reason for ${m.id}`
   );
 }
-
-console.log("\n=== TEST 2: ELECTRONICS BAY (plate_stiffness + RF Transparency) ===");
+console.log("\n=== TEST 2: ELECTRONICS BAY (RF NON-CONDUCTIVE GATE) ===");
 console.log(
-  `Passed: ${elecResult.passed.length} | Disqualified: ${elecResult.disqualified.length} (including all ${allMetalsAndCfrp.length} CFRP & Metal entries)`
+  `Passing: ${elecRes.passing.length} | Disqualified: ${elecRes.disqualified.length} (all ${cfrpAndMetals.length} CFRP & Metals blocked)`
 );
-console.log("Sample Disqualifications:");
-for (const id of ["cfrp_ud_as4", "cfrp_qi_t300", "al_7075_t6", "al_6061_t6", "ti_6al_4v"]) {
-  const dq = elecResult.disqualified.find((d) => d.material.id === id)!;
-  console.log(`  [X] ${dq.material.name} -> ${dq.reasons[0]}`);
+console.log(
+  `  #1 ${elecRes.ranked[0].material.name} | C_i=${elecRes.ranked[0].topsis_score.toFixed(4)} | RF-Safe=${!elecRes.ranked[0].material.is_electrically_conductive}`
+);
+
+// ------------------------------------------------------------------
+// TEST 3: Custom Non-Preset Query (High-Temp Lightweight Bracket: σ_y / ρ, T >= 250°C)
+// ------------------------------------------------------------------
+const customBracketReq = buildCustomRequest({
+  objective_label: "High-Temp Lightweight Bracket",
+  ashby_formula: {
+    numerator: "yield_strength_mpa",
+    numerator_exp: 1,
+    denominator: "density_g_cm3",
+    denominator_exp: 1,
+    label: "Specific Yield Strength (Bracket)",
+  },
+  hard_constraints: {
+    min_service_temp_c: 250,
+  },
+  weights: {
+    ashby: 0.5,
+    cost: 0.2,
+    thermal: 0.2,
+    machinability: 0.1,
+    strength: 0,
+  },
+});
+const customRes = runMaterialPrediction(customBracketReq, catalog);
+assert.equal(customRes.ok, true);
+if (!customRes.ok) throw new Error("Custom bracket prediction failed");
+
+assert.equal(customRes.ashby.formula_string, "M = σ_y / ρ");
+assert.ok(customRes.passing.length >= 4);
+for (const m of customRes.passing) {
+  assert.ok(m.max_service_temp_c >= 250);
 }
-console.log("Overall Top 3 RF-Safe Winners:");
-for (const r of elecResult.overallTop3) {
+console.log("\n=== TEST 3: CUSTOM NON-PRESET QUERY (High-Temp Bracket: σ_y / ρ, T >= 250°C) ===");
+console.log(
+  `Formula: ${customRes.ashby.formula_string} [${customRes.ashby.unit_string}] | Passing: ${customRes.passing.length}`
+);
+for (const r of customRes.ranked.slice(0, 3)) {
   console.log(
-    `  #${r.rank} ${r.material.name} | C_i=${r.topsisScore.toFixed(4)} | Ashby=${r.ashbyIndex.toFixed(3)} ${electronicsBay.ashby_unit} | ₹${r.material.cost_per_kg_inr}/kg | Pareto=${r.isParetoOptimal}`
+    `  #${r.rank} ${r.material.name} | C_i=${r.topsis_score.toFixed(4)} | σ_y/ρ=${r.ashby_index.toFixed(1)} | Temp=${r.material.max_service_temp_c}°C | ₹${r.material.cost_inr_per_kg}/kg`
   );
 }
 
-// 4. Sanity Check: Ashby exact math & remaining components
-const sample = materials.find((m) => m.id === "al_6061_t6")!;
-assert.ok(
-  Math.abs(
-    computeAshbyIndex(sample, "beam_stiffness") -
-      Math.sqrt(sample.youngs_modulus_gpa) / sample.density_g_cm3
-  ) < 1e-12
+// ------------------------------------------------------------------
+// TEST 4: Edge Case — 0 Passing Materials + Relaxation Suggestions
+// ------------------------------------------------------------------
+const zeroRes = runMaterialPrediction(
+  buildCustomRequest({
+    objective_label: "Impossible Over-Constrained Query",
+    hard_constraints: {
+      max_cost_inr_per_kg: 500,
+      min_service_temp_c: 250,
+      require_non_conductive: true,
+    },
+  }),
+  catalog
 );
+assert.equal(zeroRes.ok, true);
+if (!zeroRes.ok) throw new Error("Zero survivor test failed");
+assert.equal(zeroRes.passing.length, 0);
+assert.equal(zeroRes.ranked.length, 0);
 assert.ok(
-  Math.abs(
-    computeAshbyIndex(sample, "specific_strength") -
-      sample.yield_strength_mpa / sample.density_g_cm3
-  ) < 1e-12
+  zeroRes.relaxation_suggestions.length >= 2,
+  "Expected actionable relaxation suggestions when 0 materials pass"
+);
+console.log("\n=== TEST 4: EDGE CASE — 0 PASSING MATERIALS ===");
+console.log(
+  `Passing: 0 | Relaxation Suggestions: ${zeroRes.relaxation_suggestions.length}`
+);
+for (const s of zeroRes.relaxation_suggestions) {
+  console.log(`  - [${s.label}] ${s.action_description}`);
+}
+
+// ------------------------------------------------------------------
+// TEST 5: Edge Case — Exactly 1 Passing Material (C_i === 1.0, no NaN)
+// ------------------------------------------------------------------
+const singleRes = runMaterialPrediction(
+  buildCustomRequest({
+    objective_label: "High-Temp RF-Transparent Insulator (>=250°C)",
+    hard_constraints: {
+      min_service_temp_c: 250,
+      require_non_conductive: true,
+    },
+  }),
+  catalog
+);
+assert.equal(singleRes.ok, true);
+if (!singleRes.ok) throw new Error("Single survivor test failed");
+assert.equal(singleRes.passing.length, 1);
+assert.equal(singleRes.ranked.length, 1);
+assert.equal(singleRes.ranked[0].topsis_score, 1.0);
+assert.equal(Number.isNaN(singleRes.ranked[0].topsis_score), false);
+console.log("\n=== TEST 5: EDGE CASE — 1 PASSING MATERIAL ===");
+console.log(
+  `Sole survivor: ${singleRes.ranked[0].material.name} | C_i=${singleRes.ranked[0].topsis_score.toFixed(4)} | Pareto=${singleRes.ranked[0].is_pareto_optimal}`
 );
 
-for (const id of ["fuselage_frame", "landing_skid", "motor_mount"] as const) {
-  const comp = getComponent(id);
-  const res = evaluateMaterials(materials, comp);
-  assert.ok(res.overallTop3.length === 3);
+// ------------------------------------------------------------------
+// TEST 6: Edge Case — Identical-Column Zero-Variance TOPSIS & All-Zero Weights
+// ------------------------------------------------------------------
+const syntheticCatalog: MaterialRecord[] = [
+  {
+    ...catalog[0],
+    id: "syn_a",
+    name: "Synthetic Alloy A",
+    cost_inr_per_kg: 1000,
+    max_service_temp_c: 200,
+    machinability_1_to_5: 3.0,
+    yield_strength_mpa: 400,
+    density_g_cm3: 2.0,
+  },
+  {
+    ...catalog[0],
+    id: "syn_b",
+    name: "Synthetic Alloy B",
+    cost_inr_per_kg: 1000, // identical cost
+    max_service_temp_c: 200, // identical thermal
+    machinability_1_to_5: 3.0, // identical machinability
+    yield_strength_mpa: 800, // strictly higher Ashby
+    density_g_cm3: 2.0,
+  },
+];
+
+const zeroVarRes = runMaterialPrediction(
+  buildCustomRequest({
+    ashby_formula: {
+      numerator: "yield_strength_mpa",
+      numerator_exp: 1,
+      denominator: "density_g_cm3",
+      denominator_exp: 1,
+    },
+    weights: {
+      ashby: 0,
+      cost: 0,
+      thermal: 0,
+      machinability: 0,
+      strength: 0,
+    },
+  }),
+  syntheticCatalog
+);
+assert.equal(zeroVarRes.ok, true);
+if (!zeroVarRes.ok) throw new Error("Zero variance test failed");
+
+assert.equal(zeroVarRes.ranked[0].material.id, "syn_b");
+assert.ok(zeroVarRes.ranked[0].topsis_score >= 0 && zeroVarRes.ranked[0].topsis_score <= 1);
+assert.ok(zeroVarRes.audit_trace.zero_variance_columns.includes("cost"));
+assert.ok(zeroVarRes.audit_trace.zero_variance_columns.includes("thermal"));
+assert.ok(zeroVarRes.audit_trace.zero_variance_columns.includes("machinability"));
+const wSum =
+  zeroVarRes.audit_trace.normalized_weights.ashby +
+  zeroVarRes.audit_trace.normalized_weights.cost +
+  zeroVarRes.audit_trace.normalized_weights.thermal +
+  zeroVarRes.audit_trace.normalized_weights.machinability +
+  zeroVarRes.audit_trace.normalized_weights.strength;
+assert.ok(Math.abs(wSum - 1.0) < 1e-9, "All-zero weights must auto-normalize to 1.0");
+console.log("\n=== TEST 6: EDGE CASE — ZERO-VARIANCE COLUMNS & ALL-ZERO WEIGHTS ===");
+console.log(
+  `Zero-variance columns skipped: [${zeroVarRes.audit_trace.zero_variance_columns.join(", ")}] | Winner: ${zeroVarRes.ranked[0].material.name} (C_i=${zeroVarRes.ranked[0].topsis_score.toFixed(4)})`
+);
+
+// ------------------------------------------------------------------
+// TEST 7: Structured Validation Error on Malformed Input (No Crash)
+// ------------------------------------------------------------------
+const badRes = runMaterialPrediction(
+  {
+    profile_id: "unknown_profile",
+    ashby_formula: { numerator: "not_a_real_prop", numerator_exp: 0 },
+    weights: { ashby: -5 },
+  },
+  catalog
+);
+assert.equal(badRes.ok, false);
+if (!badRes.ok) {
+  assert.ok(badRes.validation_errors.length >= 2);
+  console.log("\n=== TEST 7: STRUCTURED VALIDATION ERROR ===");
   console.log(
-    `\n[PASS] ${id} (${comp.ashby_mode}): #1 = ${res.overallTop3[0].material.name} (C_i=${res.overallTop3[0].topsisScore.toFixed(4)})`
+    `Gracefully returned ${badRes.validation_errors.length} structured errors without crashing.`
   );
 }
 
-console.log("\nALL UNIT TESTS PASSED.");
+console.log("\nALL 7 ENGINE & EDGE-CASE TESTS PASSED.");

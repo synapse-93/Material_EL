@@ -1,97 +1,50 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Compass, Layers, Server } from "lucide-react";
 import materialsJson from "./data/materials.json";
-import componentsJson from "./data/components.json";
 import {
-  evaluateMaterials,
-  normalizeWeights,
-  type ComponentId,
+  buildCustomRequest,
+  buildPresetRequest,
+  parseMaterialCatalog,
+  runMaterialPrediction,
+  type AshbyFormula,
   type HardConstraints,
-  type Material,
-  type TOPSISWeights,
-  type UAVComponentProfile,
+  type MaterialRecord,
+  type PredictionRequest,
+  type PriorityWeights,
+  type ProfileId,
 } from "./engine";
 import {
   explainTradeoffs,
   fetchHealth,
-  nullableConstraintsToHardConstraints,
-  parseMissionBrief,
+  parseMissionQuery,
   type HealthStatus,
   type TradeoffBriefingResponse,
 } from "./lib/api";
-import { ControlPanel, type ControlTab } from "./components/ControlPanel";
-import { VerdictBar } from "./components/VerdictBar";
-import { TopWinnersSection } from "./components/TopWinnersSection";
-import { CategoryTop3Strip } from "./components/CategoryTop3Strip";
+import { ControlRail, type WorkbenchMode } from "./components/ControlRail";
+import { StatusStrip } from "./components/StatusStrip";
+import { RankedShortlistTable } from "./components/RankedShortlistTable";
 import { AshbyParetoChart } from "./components/AshbyParetoChart";
+import { GroundedBriefing } from "./components/GroundedBriefing";
+import { SlideOverDrawer, type DrawerTab } from "./components/SlideOverDrawer";
 
-const MATERIALS = materialsJson as Material[];
-const COMPONENTS = componentsJson as UAVComponentProfile[];
-
-function getProfile(id: ComponentId): UAVComponentProfile {
-  return COMPONENTS.find((c) => c.id === id) ?? COMPONENTS[0];
-}
-
-function applyChipsToDefaults(
-  profile: UAVComponentProfile,
-  chips: string[]
-): { constraints: HardConstraints; weights: TOPSISWeights } {
-  const c: HardConstraints = { ...profile.default_hard_constraints };
-  const w: TOPSISWeights = { ...profile.default_weights };
-  const active = new Set(chips);
-
-  if (active.has("Crash Resistant")) {
-    c.min_fracture_toughness_mpa_m05 = Math.max(
-      c.min_fracture_toughness_mpa_m05 ?? 0,
-      4.0
-    );
-    c.min_ductility_pct = Math.max(c.min_ductility_pct ?? 0, 2.0);
-    w.ashby_index += 0.1;
-  }
-
-  if (active.has("College Workshop / Low Budget")) {
-    c.max_cost_inr = Math.min(c.max_cost_inr ?? 2500, 2500);
-    w.cost += 0.2;
-    w.machinability += 0.15;
-    w.ashby_index = Math.max(0.25, w.ashby_index - 0.15);
-  }
-
-  if (active.has("High Heat Near Motors")) {
-    c.min_service_temp_c = Math.max(c.min_service_temp_c ?? 0, 115);
-    w.temp_resistance += 0.2;
-  }
-
-  if (active.has("GPS / RF Safe")) {
-    c.require_non_conductive = true;
-  }
-
-  return { constraints: c, weights: normalizeWeights(w) };
-}
+const PARSED_CATALOG = parseMaterialCatalog(materialsJson);
+const CATALOG: MaterialRecord[] = PARSED_CATALOG.ok ? PARSED_CATALOG.data : [];
 
 export default function App() {
-  const initialProfile = COMPONENTS[0];
-
-  const [activeTab, setActiveTab] = useState<ControlTab>("simple");
-  const [selectedComponentId, setSelectedComponentId] = useState<ComponentId>(
-    initialProfile.id
+  const [mode, setMode] = useState<WorkbenchMode>("simple");
+  const [request, setRequest] = useState<PredictionRequest>(() =>
+    buildPresetRequest("rotor_arm")
   );
-  const [constraints, setConstraints] = useState<HardConstraints>({
-    ...initialProfile.default_hard_constraints,
-  });
-  const [weights, setWeights] = useState<TOPSISWeights>({
-    ...initialProfile.default_weights,
-  });
+  const [queryText, setQueryText] = useState("");
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [parseNote, setParseNote] = useState<{
+    reasoning: string;
+    source: string;
+  } | null>(null);
 
-  // Simple Mode AI state
-  const [missionBrief, setMissionBrief] = useState("");
-  const [selectedChips, setSelectedChips] = useState<string[]>([]);
-  const [isAnalyzingMission, setIsAnalyzingMission] = useState(false);
-  const [missionReasoning, setMissionReasoning] = useState<string | null>(null);
-  const [missionSource, setMissionSource] = useState<
-    "gemini" | "deterministic-fallback" | null
-  >(null);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [drawerTab, setDrawerTab] = useState<DrawerTab | null>(null);
+  const [inspectedId, setInspectedId] = useState<string | null>(null);
 
-  // Server health + Grounded AI Tradeoff Briefing state
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [briefing, setBriefing] = useState<TradeoffBriefingResponse | null>(
     null
@@ -99,33 +52,35 @@ export default function App() {
   const [isLoadingBriefing, setIsLoadingBriefing] = useState(false);
   const briefingAbortRef = useRef<AbortController | null>(null);
 
-  const selectedComponent = useMemo(
-    () => getProfile(selectedComponentId),
-    [selectedComponentId]
+  // Single pure deterministic entry point
+  const prediction = useMemo(
+    () => runMaterialPrediction(request, CATALOG),
+    [request]
   );
 
-  // Pure deterministic evaluation — instantaneous in-browser physics & TOPSIS
-  const evaluation = useMemo(
-    () =>
-      evaluateMaterials(MATERIALS, selectedComponent, constraints, weights),
-    [selectedComponent, constraints, weights]
-  );
+  // Keep selected compare IDs valid when constraints change
+  const validCompareIds = useMemo(() => {
+    if (!prediction.ok) return [];
+    const passingSet = new Set(prediction.passing.map((m) => m.id));
+    return compareIds.filter((id) => passingSet.has(id));
+  }, [prediction, compareIds]);
 
   useEffect(() => {
     fetchHealth()
       .then(setHealth)
-      .catch(() => {
-        setHealth({ ok: false, aiConfigured: false, model: "offline" });
-      });
+      .catch(() =>
+        setHealth({ ok: false, aiConfigured: false, model: "offline" })
+      );
   }, []);
 
   const triggerBriefing = useCallback(async () => {
+    if (!prediction.ok) return;
     briefingAbortRef.current?.abort();
     const controller = new AbortController();
     briefingAbortRef.current = controller;
     setIsLoadingBriefing(true);
     try {
-      const res = await explainTradeoffs(evaluation, controller.signal);
+      const res = await explainTradeoffs(prediction, controller.signal);
       if (!controller.signal.aborted) {
         setBriefing(res);
       }
@@ -138,194 +93,195 @@ export default function App() {
         setIsLoadingBriefing(false);
       }
     }
-  }, [evaluation]);
+  }, [prediction]);
 
-  // Auto-refresh grounded briefing on deterministic output changes (debounced)
-  const evaluationFingerprint = useMemo(
-    () =>
-      JSON.stringify({
-        c: evaluation.component.id,
-        p: evaluation.passed.length,
-        d: evaluation.disqualified.length,
-        t: evaluation.overallTop3.map((r) => [
-          r.material.id,
-          r.topsisScore.toFixed(3),
-        ]),
-        w: [
-          evaluation.weights.ashby_index.toFixed(2),
-          evaluation.weights.cost.toFixed(2),
-          evaluation.weights.temp_resistance.toFixed(2),
-          evaluation.weights.machinability.toFixed(2),
-        ],
-      }),
-    [evaluation]
-  );
+  const traceHash = prediction.ok ? prediction.audit_trace.input_hash : "err";
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void triggerBriefing();
-    }, 350);
+    }, 320);
     return () => {
       window.clearTimeout(timer);
       briefingAbortRef.current?.abort();
     };
-  }, [evaluationFingerprint, triggerBriefing]);
+  }, [traceHash, triggerBriefing]);
 
-  const handleSelectComponent = (id: ComponentId) => {
-    const profile = getProfile(id);
-    setSelectedComponentId(id);
-    setSelectedChips([]);
-    setMissionReasoning(null);
-    setMissionSource(null);
-    setConstraints({ ...profile.default_hard_constraints });
-    setWeights({ ...profile.default_weights });
-  };
-
-  const handleResetDefaults = () => {
-    const profile = getProfile(selectedComponentId);
-    setSelectedChips([]);
-    setMissionReasoning(null);
-    setMissionSource(null);
-    setConstraints({ ...profile.default_hard_constraints });
-    setWeights({ ...profile.default_weights });
-  };
-
-  const handleToggleChip = (chipId: string) => {
-    const nextChips = selectedChips.includes(chipId)
-      ? selectedChips.filter((c) => c !== chipId)
-      : [...selectedChips, chipId];
-    setSelectedChips(nextChips);
-    const applied = applyChipsToDefaults(selectedComponent, nextChips);
-    setConstraints(applied.constraints);
-    setWeights(applied.weights);
-  };
-
-  const handleAnalyzeMission = async () => {
-    setIsAnalyzingMission(true);
-    try {
-      const parsed = await parseMissionBrief({
-        brief: missionBrief,
-        selected_chips: selectedChips,
-        current_component_id: selectedComponentId,
-      });
-      setSelectedComponentId(parsed.component_id);
-      setConstraints(nullableConstraintsToHardConstraints(parsed.hard_constraints));
-      setWeights(parsed.weights);
-      setMissionReasoning(parsed.reasoning);
-      setMissionSource(parsed.source);
-    } catch (err) {
-      setMissionReasoning(
-        err instanceof Error
-          ? err.message
-          : "Failed to parse mission brief."
-      );
-      setMissionSource("deterministic-fallback");
-    } finally {
-      setIsAnalyzingMission(false);
+  const handleSelectProfile = (profileId: ProfileId) => {
+    setParseNote(null);
+    setCompareIds([]);
+    if (profileId === "custom") {
+      setRequest(buildCustomRequest());
+    } else {
+      setRequest(buildPresetRequest(profileId));
     }
   };
 
+  const handleResetProfile = () => {
+    setParseNote(null);
+    setCompareIds([]);
+    if (request.profile_id === "custom") {
+      setRequest(buildCustomRequest());
+    } else {
+      setRequest(buildPresetRequest(request.profile_id));
+    }
+  };
+
+  const handleConstraintsChange = (next: HardConstraints) => {
+    setRequest((prev) => ({ ...prev, hard_constraints: next }));
+  };
+
+  const handleWeightsChange = (next: PriorityWeights) => {
+    setRequest((prev) => ({ ...prev, weights: next }));
+  };
+
+  const handleFormulaChange = (next: AshbyFormula, objectiveLabel?: string) => {
+    setRequest((prev) => ({
+      ...prev,
+      profile_id: "custom",
+      objective_label: objectiveLabel ?? prev.objective_label,
+      ashby_formula: next,
+    }));
+  };
+
+  const handleApplyRelaxation = (patch: Partial<HardConstraints>) => {
+    setRequest((prev) => {
+      const updated: HardConstraints = { ...prev.hard_constraints };
+      for (const [k, v] of Object.entries(patch)) {
+        const key = k as keyof HardConstraints;
+        if (v === undefined) {
+          delete updated[key];
+        } else {
+          (updated as Record<string, unknown>)[key] = v;
+        }
+      }
+      return { ...prev, hard_constraints: updated };
+    });
+  };
+
+  const handleAnalyzeQuery = async () => {
+    setIsAnalyzing(true);
+    try {
+      const res = await parseMissionQuery({
+        brief: queryText,
+        current_profile_id: request.profile_id,
+      });
+      setRequest(res.prediction_request);
+      setCompareIds([]);
+      setParseNote({ reasoning: res.reasoning, source: res.source });
+    } catch (err) {
+      setParseNote({
+        reasoning:
+          err instanceof Error ? err.message : "Failed to parse mission query.",
+        source: "deterministic-fallback",
+      });
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  const handleToggleCompare = (materialId: string) => {
+    setCompareIds((prev) => {
+      if (prev.includes(materialId)) {
+        return prev.filter((id) => id !== materialId);
+      }
+      if (prev.length >= 3) return prev;
+      return [...prev, materialId];
+    });
+  };
+
+  const handleInspectMaterial = (materialId: string) => {
+    setInspectedId(materialId);
+    setDrawerTab("inspect");
+  };
+
   return (
-    <div className="flex min-h-screen flex-col bg-slate-950 text-slate-100">
-      {/* Crisp Engineering Header */}
-      <header className="blueprint-grid flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-slate-950 px-4 py-2.5">
-        <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded border border-sky-500/50 bg-sky-500/10 text-sky-400">
-            <Compass className="h-4 w-4" />
+    <div className="flex min-h-screen flex-col bg-white text-[#0A0A0A] lg:flex-row">
+      {/* Left Sticky Control Rail (300px, #FAFAFA) */}
+      <ControlRail
+        mode={mode}
+        onModeChange={setMode}
+        request={request}
+        onSelectProfile={handleSelectProfile}
+        onConstraintsChange={handleConstraintsChange}
+        onWeightsChange={handleWeightsChange}
+        onFormulaChange={handleFormulaChange}
+        queryText={queryText}
+        onQueryTextChange={setQueryText}
+        onAnalyzeQuery={handleAnalyzeQuery}
+        isAnalyzing={isAnalyzing}
+        parseNote={parseNote}
+        onResetProfile={handleResetProfile}
+      />
+
+      {/* Main Editorial Workspace (Pure #FFFFFF, generous 32px–48px padding) */}
+      <main className="min-w-0 flex-1 px-6 py-8 lg:px-10 xl:px-12">
+        {!prediction.ok ? (
+          <div className="rounded-[4px] border border-[#0A0A0A] bg-[#FAFAFA] p-6">
+            <h2 className="text-[15px] font-semibold text-[#0A0A0A]">
+              Validation Error in Prediction Request
+            </h2>
+            <ul className="font-mono-num mt-3 space-y-1 text-[12px] text-[#52525B]">
+              {prediction.validation_errors.map((e, idx) => (
+                <li key={idx}>
+                  {e.path}: {e.message}
+                </li>
+              ))}
+            </ul>
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-sm font-bold tracking-wider text-slate-100 uppercase">
-                AeroMat Workbench
-              </h1>
-              <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono-num text-[10px] text-sky-300">
-                ASHBY · TOPSIS · PARETO
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-400">
-              Deterministic UAV Aerospace Material Selection Engine ({MATERIALS.length}{" "}
-              Verified Materials)
-            </p>
+        ) : (
+          <div className="mx-auto max-w-[1120px] space-y-10">
+            <StatusStrip
+              trace={prediction.audit_trace}
+              aiConfigured={Boolean(health?.aiConfigured)}
+              compareCount={validCompareIds.length}
+              onOpenDisqualified={() => setDrawerTab("disqualified")}
+              onOpenCompare={() => setDrawerTab("compare")}
+              onOpenCategoryLeaders={() => setDrawerTab("leaders")}
+            />
+
+            <RankedShortlistTable
+              ranked={prediction.ranked}
+              ashby={prediction.ashby}
+              relaxationSuggestions={prediction.relaxation_suggestions}
+              compareIds={validCompareIds}
+              onToggleCompare={handleToggleCompare}
+              onInspectMaterial={handleInspectMaterial}
+              onApplyRelaxation={handleApplyRelaxation}
+              onOpenDisqualified={() => setDrawerTab("disqualified")}
+            />
+
+            <AshbyParetoChart
+              ashby={prediction.ashby}
+              ranked={prediction.ranked}
+              paretoFrontier={prediction.pareto_frontier}
+              onSelectMaterial={handleInspectMaterial}
+            />
+
+            <GroundedBriefing
+              trace={prediction.audit_trace}
+              briefing={briefing}
+              isLoading={isLoadingBriefing}
+              onRefresh={triggerBriefing}
+            />
+
+            <SlideOverDrawer
+              openTab={drawerTab}
+              onChangeTab={setDrawerTab}
+              onClose={() => setDrawerTab(null)}
+              trace={prediction.audit_trace}
+              ashby={prediction.ashby}
+              disqualified={prediction.disqualified}
+              ranked={prediction.ranked}
+              compareIds={validCompareIds}
+              onToggleCompare={handleToggleCompare}
+              categoryLeaders={prediction.category_leaders}
+              inspectedMaterialId={inspectedId}
+              catalog={CATALOG}
+            />
           </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 rounded border border-slate-800 bg-slate-900 px-2.5 py-1 text-[11px]">
-            <Layers className="h-3.5 w-3.5 text-sky-400" />
-            <span className="font-semibold text-slate-200">
-              {selectedComponent.name}
-            </span>
-            <span className="text-slate-600">|</span>
-            <span className="font-mono-num text-sky-300">
-              {selectedComponent.ashby_formula_label.split("(")[0].trim()}
-            </span>
-          </div>
-
-          <div
-            className={`flex items-center gap-1.5 rounded border px-2.5 py-1 font-mono-num text-[10px] ${
-              health?.aiConfigured
-                ? "border-emerald-500/40 bg-emerald-950/40 text-emerald-300"
-                : "border-slate-700 bg-slate-900 text-slate-400"
-            }`}
-          >
-            <Server className="h-3 w-3" />
-            {health?.aiConfigured
-              ? `API: ${health.model}`
-              : "API: DETERMINISTIC FALLBACK"}
-          </div>
-        </div>
-      </header>
-
-      {/* Single-Screen Workspace */}
-      <div className="flex flex-1 flex-col lg:flex-row">
-        <ControlPanel
-          activeTab={activeTab}
-          onTabChange={setActiveTab}
-          components={COMPONENTS}
-          selectedComponentId={selectedComponentId}
-          onSelectComponent={handleSelectComponent}
-          constraints={constraints}
-          onConstraintsChange={setConstraints}
-          weights={weights}
-          onWeightsChange={setWeights}
-          missionBrief={missionBrief}
-          onMissionBriefChange={setMissionBrief}
-          selectedChips={selectedChips}
-          onToggleChip={handleToggleChip}
-          onAnalyzeMission={handleAnalyzeMission}
-          isAnalyzingMission={isAnalyzingMission}
-          missionReasoning={missionReasoning}
-          missionSource={missionSource}
-          onResetDefaults={handleResetDefaults}
-        />
-
-        {/* Main Results Workspace */}
-        <main className="flex-1 space-y-4 overflow-y-auto p-4">
-          <VerdictBar
-            component={selectedComponent}
-            passedCount={evaluation.passed.length}
-            disqualified={evaluation.disqualified}
-            paretoCount={evaluation.paretoFrontier.length}
-            totalCatalog={MATERIALS.length}
-          />
-
-          <TopWinnersSection
-            component={selectedComponent}
-            overallTop3={evaluation.overallTop3}
-            briefing={briefing}
-            isLoadingBriefing={isLoadingBriefing}
-            onRefreshBriefing={triggerBriefing}
-          />
-
-          <CategoryTop3Strip categoryTop3={evaluation.categoryTop3} />
-
-          <AshbyParetoChart
-            component={selectedComponent}
-            ranked={evaluation.ranked}
-            paretoFrontier={evaluation.paretoFrontier}
-          />
-        </main>
-      </div>
+        )}
+      </main>
     </div>
   );
 }

@@ -3,8 +3,19 @@ import express from "express";
 import cors from "cors";
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
-import componentsJson from "../src/data/components.json";
-import type { ComponentId, UAVComponentProfile } from "../src/engine";
+import {
+  ASHBY_PRESET_IDS,
+  buildCustomRequest,
+  buildPresetRequest,
+  normalizeWeights,
+  NUMERIC_PROPERTY_KEYS,
+  PROFILE_IDS,
+  validatePredictionRequest,
+  type AshbyFormula,
+  type HardConstraints,
+  type PredictionRequest,
+  type ProfileId,
+} from "../src/engine";
 
 const app = express();
 app.use(cors());
@@ -14,67 +25,103 @@ const PORT = Number(process.env.PORT ?? 3001);
 const GEMINI_API_KEY = (process.env.GEMINI_API_KEY ?? "").trim();
 const GEMINI_MODEL = (process.env.GEMINI_MODEL ?? "gemini-2.5-flash").trim();
 
-const COMPONENTS = componentsJson as UAVComponentProfile[];
+// ==================== REQUEST & RESPONSE SCHEMAS ====================
 
-const COMPONENT_IDS = [
-  "rotor_arm",
-  "fuselage_frame",
-  "landing_skid",
-  "electronics_bay",
-  "motor_mount",
-] as const;
-
-// ==================== ZOD SCHEMAS ====================
-
-const ParseMissionRequestSchema = z.object({
-  brief: z.string().max(2000).default(""),
+const ParseMissionInputSchema = z.object({
+  brief: z.string().max(2500).default(""),
   selected_chips: z.array(z.string()).default([]),
-  current_component_id: z.enum(COMPONENT_IDS).optional(),
+  current_profile_id: z.enum(PROFILE_IDS).optional(),
 });
 
-// Flat schema returned by Gemini (all fields required, nullable where optional)
-const GeminiParseMissionFlatSchema = z.object({
-  component_id: z.enum(COMPONENT_IDS),
+// Flat JSON schema required by Gemini structured outputs (all required, nullable where optional)
+const GeminiFlatMissionSchema = z.object({
+  profile_id: z.enum(PROFILE_IDS),
+  objective_label: z.string().min(2).max(120),
+  ashby_preset_id: z.enum(ASHBY_PRESET_IDS).nullable(),
+  custom_numerator: z.enum(NUMERIC_PROPERTY_KEYS).nullable(),
+  custom_numerator_exp: z.number().min(-3).max(3).nullable(),
+  custom_denominator: z.enum(NUMERIC_PROPERTY_KEYS).nullable(),
+  custom_denominator_exp: z.number().min(0).max(3).nullable(),
   require_non_conductive: z.boolean(),
-  min_yield_strength_mpa: z.number().min(0).max(3000).nullable(),
-  min_youngs_modulus_gpa: z.number().min(0).max(400).nullable(),
+  max_cost_inr_per_kg: z.number().positive().nullable(),
+  min_service_temp_c: z.number().min(-100).max(2000).nullable(),
+  min_yield_strength_mpa: z.number().min(0).max(5000).nullable(),
+  min_youngs_modulus_gpa: z.number().min(0).max(500).nullable(),
   min_ductility_pct: z.number().min(0).max(500).nullable(),
-  min_fracture_toughness_mpa_m05: z.number().min(0).max(200).nullable(),
-  max_density_g_cm3: z.number().min(0.05).max(15).nullable(),
-  max_cost_inr: z.number().min(100).max(50000).nullable(),
-  min_service_temp_c: z.number().min(20).max(900).nullable(),
-  allowed_processes: z.array(z.string()).nullable(),
-  weight_ashby_index: z.number().min(0).max(1),
+  min_fracture_toughness_mpa_m05: z.number().min(0).max(300).nullable(),
+  max_density_g_cm3: z.number().positive().max(25).nullable(),
+  min_machinability_1_to_5: z.number().min(1).max(5).nullable(),
+  required_processes: z.array(z.string().min(1)).nullable(),
+  weight_ashby: z.number().min(0).max(1),
   weight_cost: z.number().min(0).max(1),
-  weight_temp_resistance: z.number().min(0).max(1),
+  weight_thermal: z.number().min(0).max(1),
   weight_machinability: z.number().min(0).max(1),
+  weight_strength: z.number().min(0).max(1),
   reasoning: z.string().min(10),
 });
 
-const ParseMissionResponseSchema = z.object({
-  component_id: z.enum(COMPONENT_IDS),
-  hard_constraints: z.object({
-    require_non_conductive: z.boolean(),
-    min_yield_strength_mpa: z.number().nullable(),
-    min_youngs_modulus_gpa: z.number().nullable(),
-    min_ductility_pct: z.number().nullable(),
-    min_fracture_toughness_mpa_m05: z.number().nullable(),
-    max_density_g_cm3: z.number().nullable(),
-    max_cost_inr: z.number().nullable(),
-    min_service_temp_c: z.number().nullable(),
-    allowed_processes: z.array(z.string()).nullable(),
-  }),
-  weights: z.object({
-    ashby_index: z.number(),
-    cost: z.number(),
-    temp_resistance: z.number(),
-    machinability: z.number(),
-  }),
-  reasoning: z.string(),
-  source: z.enum(["gemini", "deterministic-fallback"]),
-});
+const GEMINI_PARSE_MISSION_JSON_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "profile_id",
+    "objective_label",
+    "ashby_preset_id",
+    "custom_numerator",
+    "custom_numerator_exp",
+    "custom_denominator",
+    "custom_denominator_exp",
+    "require_non_conductive",
+    "max_cost_inr_per_kg",
+    "min_service_temp_c",
+    "min_yield_strength_mpa",
+    "min_youngs_modulus_gpa",
+    "min_ductility_pct",
+    "min_fracture_toughness_mpa_m05",
+    "max_density_g_cm3",
+    "min_machinability_1_to_5",
+    "required_processes",
+    "weight_ashby",
+    "weight_cost",
+    "weight_thermal",
+    "weight_machinability",
+    "weight_strength",
+    "reasoning",
+  ],
+  properties: {
+    profile_id: { type: "string", enum: [...PROFILE_IDS] },
+    objective_label: { type: "string" },
+    ashby_preset_id: { type: ["string", "null"], enum: [...ASHBY_PRESET_IDS, null] },
+    custom_numerator: {
+      type: ["string", "null"],
+      enum: [...NUMERIC_PROPERTY_KEYS, null],
+    },
+    custom_numerator_exp: { type: ["number", "null"] },
+    custom_denominator: {
+      type: ["string", "null"],
+      enum: [...NUMERIC_PROPERTY_KEYS, null],
+    },
+    custom_denominator_exp: { type: ["number", "null"] },
+    require_non_conductive: { type: "boolean" },
+    max_cost_inr_per_kg: { type: ["number", "null"] },
+    min_service_temp_c: { type: ["number", "null"] },
+    min_yield_strength_mpa: { type: ["number", "null"] },
+    min_youngs_modulus_gpa: { type: ["number", "null"] },
+    min_ductility_pct: { type: ["number", "null"] },
+    min_fracture_toughness_mpa_m05: { type: ["number", "null"] },
+    max_density_g_cm3: { type: ["number", "null"] },
+    min_machinability_1_to_5: { type: ["number", "null"] },
+    required_processes: { type: ["array", "null"], items: { type: "string" } },
+    weight_ashby: { type: "number" },
+    weight_cost: { type: "number" },
+    weight_thermal: { type: "number" },
+    weight_machinability: { type: "number" },
+    weight_strength: { type: "number" },
+    reasoning: { type: "string" },
+  },
+};
 
-const RankedMaterialSummarySchema = z.object({
+const ExplainRankedItemSchema = z.object({
   rank: z.number(),
   id: z.string(),
   name: z.string(),
@@ -89,38 +136,46 @@ const RankedMaterialSummarySchema = z.object({
   fracture_toughness_mpa_m05: z.number(),
   max_service_temp_c: z.number(),
   melting_or_tg_c: z.number(),
-  cost_per_kg_inr: z.number(),
-  machinability_rating: z.number(),
+  cost_inr_per_kg: z.number(),
+  machinability_1_to_5: z.number(),
   is_electrically_conductive: z.boolean(),
   processes: z.array(z.string()),
   known_pitfalls: z.array(z.string()),
 });
 
-const CategoryEntrySummarySchema = z.object({
+const CategoryItemSchema = z.object({
   rank: z.number(),
-  materialName: z.string(),
-  metricDisplay: z.string(),
+  material_name: z.string(),
+  metric_display: z.string(),
 });
 
-const ExplainTradeoffsRequestSchema = z.object({
-  component_id: z.enum(COMPONENT_IDS),
-  component_name: z.string(),
-  ashby_formula_label: z.string(),
-  ashby_unit: z.string(),
-  weights: z.object({
-    ashby_index: z.number(),
-    cost: z.number(),
-    temp_resistance: z.number(),
-    machinability: z.number(),
+const ExplainTradeoffsInputSchema = z.object({
+  audit_trace: z.object({
+    engine_version: z.string(),
+    input_hash: z.string(),
+    profile_id: z.enum(PROFILE_IDS),
+    objective_label: z.string(),
+    formula_string: z.string(),
+    formula_unit: z.string(),
+    catalog_total: z.number(),
+    passing_count: z.number(),
+    disqualified_count: z.number(),
+    pareto_count: z.number(),
+    active_constraints_summary: z.array(z.string()),
+    normalized_weights: z.object({
+      ashby: z.number(),
+      cost: z.number(),
+      thermal: z.number(),
+      machinability: z.number(),
+      strength: z.number().optional().default(0),
+    }),
   }),
-  passed_count: z.number(),
-  disqualified_count: z.number(),
-  overall_top3: z.array(RankedMaterialSummarySchema),
-  category_top3: z.object({
-    stress_limit: z.array(CategoryEntrySummarySchema),
-    ductility_impact: z.array(CategoryEntrySummarySchema),
-    stiffness_to_weight: z.array(CategoryEntrySummarySchema),
-    thermal_limit: z.array(CategoryEntrySummarySchema),
+  overall_top3: z.array(ExplainRankedItemSchema),
+  category_leaders: z.object({
+    stress_limit: z.array(CategoryItemSchema),
+    ductility_impact: z.array(CategoryItemSchema),
+    stiffness_to_weight: z.array(CategoryItemSchema),
+    thermal_limit: z.array(CategoryItemSchema),
   }),
   disqualified_sample: z.array(
     z.object({
@@ -129,65 +184,28 @@ const ExplainTradeoffsRequestSchema = z.object({
       reasons: z.array(z.string()),
     })
   ),
+  relaxation_suggestions: z
+    .array(
+      z.object({
+        label: z.string(),
+        action_description: z.string(),
+      })
+    )
+    .optional()
+    .default([]),
 });
 
 const ExplainTradeoffsOutputSchema = z.object({
   headline: z.string().min(5),
   winner_verdict: z.string().min(10),
   runner_up_comparison: z.string().min(10),
-  pitfall_warnings: z.array(z.string()).min(1).max(6),
+  pitfall_warnings: z.array(z.string()).min(1).max(5),
+  validation_checklist: z.array(z.string()).min(3).max(3),
   disqualification_note: z.string().min(5),
   category_insight: z.string().min(5),
 });
 
-// ==================== FLAT JSON SCHEMAS FOR GEMINI ====================
-
-const PARSE_MISSION_JSON_SCHEMA = {
-  type: "object",
-  additionalProperties: false,
-  required: [
-    "component_id",
-    "require_non_conductive",
-    "min_yield_strength_mpa",
-    "min_youngs_modulus_gpa",
-    "min_ductility_pct",
-    "min_fracture_toughness_mpa_m05",
-    "max_density_g_cm3",
-    "max_cost_inr",
-    "min_service_temp_c",
-    "allowed_processes",
-    "weight_ashby_index",
-    "weight_cost",
-    "weight_temp_resistance",
-    "weight_machinability",
-    "reasoning",
-  ],
-  properties: {
-    component_id: {
-      type: "string",
-      enum: [...COMPONENT_IDS],
-    },
-    require_non_conductive: { type: "boolean" },
-    min_yield_strength_mpa: { type: ["number", "null"] },
-    min_youngs_modulus_gpa: { type: ["number", "null"] },
-    min_ductility_pct: { type: ["number", "null"] },
-    min_fracture_toughness_mpa_m05: { type: ["number", "null"] },
-    max_density_g_cm3: { type: ["number", "null"] },
-    max_cost_inr: { type: ["number", "null"] },
-    min_service_temp_c: { type: ["number", "null"] },
-    allowed_processes: {
-      type: ["array", "null"],
-      items: { type: "string" },
-    },
-    weight_ashby_index: { type: "number" },
-    weight_cost: { type: "number" },
-    weight_temp_resistance: { type: "number" },
-    weight_machinability: { type: "number" },
-    reasoning: { type: "string" },
-  },
-};
-
-const EXPLAIN_TRADEOFFS_JSON_SCHEMA = {
+const GEMINI_EXPLAIN_JSON_SCHEMA = {
   type: "object",
   additionalProperties: false,
   required: [
@@ -195,6 +213,7 @@ const EXPLAIN_TRADEOFFS_JSON_SCHEMA = {
     "winner_verdict",
     "runner_up_comparison",
     "pitfall_warnings",
+    "validation_checklist",
     "disqualification_note",
     "category_insight",
   ],
@@ -202,181 +221,278 @@ const EXPLAIN_TRADEOFFS_JSON_SCHEMA = {
     headline: { type: "string" },
     winner_verdict: { type: "string" },
     runner_up_comparison: { type: "string" },
-    pitfall_warnings: {
-      type: "array",
-      items: { type: "string" },
-    },
+    pitfall_warnings: { type: "array", items: { type: "string" } },
+    validation_checklist: { type: "array", items: { type: "string" } },
     disqualification_note: { type: "string" },
     category_insight: { type: "string" },
   },
 };
 
-// ==================== HELPERS ====================
-
-function normalizeWeightQuad(
-  ashby: number,
-  cost: number,
-  temp: number,
-  mach: number
-) {
-  const a = Math.max(0.05, ashby);
-  const c = Math.max(0.05, cost);
-  const t = Math.max(0.05, temp);
-  const m = Math.max(0.05, mach);
-  const s = a + c + t + m;
-  return {
-    ashby_index: Number((a / s).toFixed(2)),
-    cost: Number((c / s).toFixed(2)),
-    temp_resistance: Number((t / s).toFixed(2)),
-    machinability: Number((1 - Number((a / s).toFixed(2)) - Number((c / s).toFixed(2)) - Number((t / s).toFixed(2))).toFixed(2)),
-  };
-}
-
-function getDefaultComponent(id: ComponentId): UAVComponentProfile {
-  return COMPONENTS.find((c) => c.id === id) ?? COMPONENTS[0];
-}
-
-// ==================== DETERMINISTIC FALLBACKS ====================
+// ==================== DETERMINISTIC GENERAL-PURPOSE PARSER ====================
 
 function deterministicParseMission(
-  input: z.infer<typeof ParseMissionRequestSchema>
-): z.infer<typeof ParseMissionResponseSchema> {
-  const text = `${input.brief} ${input.selected_chips.join(" ")}`.toLowerCase();
+  input: z.infer<typeof ParseMissionInputSchema>
+): {
+  prediction_request: PredictionRequest;
+  reasoning: string;
+  source: "deterministic-fallback";
+} {
+  const brief = input.brief.trim();
+  const text = `${brief} ${input.selected_chips.join(" ")}`.toLowerCase();
   const chips = new Set(input.selected_chips.map((c) => c.toLowerCase()));
 
-  // Infer component_id from brief if mentioned explicitly, else respect current_component_id
-  let componentId: ComponentId = input.current_component_id ?? "rotor_arm";
-  if (/\b(electronics|avionics|gps|gnss|radio|telemetry|radome|receiver|flight controller)\b/.test(text)) {
-    componentId = "electronics_bay";
-  } else if (/\b(motor mount|firewall|stator|esc heat|engine mount)\b/.test(text)) {
-    componentId = "motor_mount";
-  } else if (/\b(landing|skid|undercarriage|belly land|gear)\b/.test(text)) {
-    componentId = "landing_skid";
-  } else if (/\b(fuselage|chassis|hull|airframe body|center plate)\b/.test(text)) {
-    componentId = "fuselage_frame";
-  } else if (/\b(rotor arm|boom|arm|spar|cantilever)\b/.test(text)) {
-    componentId = "rotor_arm";
-  }
+  // Detect whether query matches a UAV preset or a general custom engineering objective
+  let profileId: ProfileId = input.current_profile_id ?? "rotor_arm";
+  let objectiveLabel: string | undefined;
+  let customFormula: AshbyFormula | undefined;
 
-  const profile = getDefaultComponent(componentId);
-  const base = profile.default_hard_constraints;
-
-  let requireNonConductive = Boolean(base.require_non_conductive);
-  let minYield = base.min_yield_strength_mpa ?? null;
-  let minModulus = base.min_youngs_modulus_gpa ?? null;
-  let minDuctility: number | null = base.min_ductility_pct ?? null;
-  let minKic = base.min_fracture_toughness_mpa_m05 ?? null;
-  let maxDensity: number | null = base.max_density_g_cm3 ?? null;
-  let maxCost: number | null = base.max_cost_inr ?? null;
-  let minTemp = base.min_service_temp_c ?? null;
-  let allowedProcesses: string[] | null = null;
-
-  let wAshby = profile.default_weights.ashby_index;
-  let wCost = profile.default_weights.cost;
-  let wTemp = profile.default_weights.temp_resistance;
-  let wMach = profile.default_weights.machinability;
-
-  const appliedNotes: string[] = [];
+  const explicitCustomIndicators =
+    /\b(bracket|heat ?shield|manifold|enclosure|exhaust|turbine|gear|shaft|housing|implant|thermal plate|strut|custom|pressure vessel|heatsink|spring|fixture|jig)\b/.test(
+      text
+    );
 
   if (
-    chips.has("gps / rf safe") ||
-    /\b(gps|rf|gnss|non-conductive|insulat|antenna|radio)\b/.test(text)
+    /\b(electronics bay|avionics bay|gps|gnss|radio|telemetry|radome|receiver|flight controller)\b/.test(
+      text
+    )
   ) {
-    requireNonConductive = true;
-    appliedNotes.push("enforced non-conductive RF-transparent hard gate");
+    profileId = "electronics_bay";
+  } else if (/\b(motor mount|firewall|stator mount)\b/.test(text)) {
+    profileId = "motor_mount";
+  } else if (/\b(landing skid|landing gear|undercarriage|belly land)\b/.test(text)) {
+    profileId = "landing_skid";
+  } else if (/\b(fuselage|center chassis|airframe hull)\b/.test(text)) {
+    profileId = "fuselage_frame";
+  } else if (/\b(rotor arm|boom|wing spar)\b/.test(text)) {
+    profileId = "rotor_arm";
+  } else if (explicitCustomIndicators || input.current_profile_id === "custom") {
+    profileId = "custom";
+  }
+
+  const baseRequest: PredictionRequest =
+    profileId === "custom"
+      ? buildCustomRequest()
+      : buildPresetRequest(profileId);
+
+  const constraints: HardConstraints = { ...baseRequest.hard_constraints };
+  const weights = { ...baseRequest.weights };
+  const notes: string[] = [];
+
+  // Infer custom Ashby formula if custom objective
+  if (profileId === "custom") {
+    if (/\b(stiff|rigid|deflection|beam|cantilever|boom|spar)\b/.test(text)) {
+      customFormula = {
+        numerator: "youngs_modulus_gpa",
+        numerator_exp: 0.5,
+        denominator: "density_g_cm3",
+        denominator_exp: 1,
+        label: "Beam Stiffness-to-Weight",
+      };
+      objectiveLabel = "Custom Stiff Lightweight Structure";
+    } else if (/\b(impact|crash|tough|shock|fracture)\b/.test(text)) {
+      customFormula = {
+        numerator: "fracture_toughness_mpa_m05",
+        numerator_exp: 1,
+        denominator: "density_g_cm3",
+        denominator_exp: 1,
+        label: "Specific Impact Toughness",
+      };
+      objectiveLabel = "Custom Impact-Tolerant Component";
+    } else if (/\b(heat ?shield|thermal barrier|exhaust|insulator)\b/.test(text)) {
+      customFormula = {
+        numerator: "max_service_temp_c",
+        numerator_exp: 1,
+        denominator: "density_g_cm3",
+        denominator_exp: 1,
+        label: "Specific Thermal Ceiling",
+      };
+      objectiveLabel = "Custom High-Temperature Component";
+    } else if (/\b(cheap|lowest cost|budget)\b/.test(text) && /\b(stiff|modulus)\b/.test(text)) {
+      customFormula = {
+        numerator: "youngs_modulus_gpa",
+        numerator_exp: 0.5,
+        denominator: "cost_inr_per_kg",
+        denominator_exp: 1,
+        label: "Stiffness per Unit Cost",
+      };
+      objectiveLabel = "Custom Cost-Optimized Stiff Part";
+    } else {
+      customFormula = {
+        numerator: "yield_strength_mpa",
+        numerator_exp: 1,
+        denominator: "density_g_cm3",
+        denominator_exp: 1,
+        label: "Specific Yield Strength (σ_y / ρ)",
+      };
+      objectiveLabel = brief
+        ? brief.slice(0, 64).replace(/\s+\S*$/, "")
+        : "Custom Specific-Strength Query";
+    }
+    notes.push(`constructed custom objective (${customFormula.label})`);
+  }
+
+  // Extract explicit numeric bounds from plain-English text
+  const tempMatch = text.match(
+    /(?:temp(?:erature)?|heat|above|>=?|min|at least|service)\s*(?:of\s*)?(\d{2,3})\s*(?:°?\s*c\b|deg)/i
+  ) ?? text.match(/(\d{2,3})\s*°?\s*c\b/i);
+  if (tempMatch) {
+    const t = Number(tempMatch[1]);
+    if (t >= 40 && t <= 1000) {
+      constraints.min_service_temp_c = t;
+      weights.thermal += 0.15;
+      notes.push(`set thermal floor ≥ ${t} °C`);
+    }
+  }
+
+  const budgetMatch = text.match(
+    /(?:under|below|max|<=?|₹|rs\.?)\s*(\d{3,5})\s*(?:inr|rs|\/kg|per kg)?/i
+  );
+  if (budgetMatch) {
+    const c = Number(budgetMatch[1]);
+    if (c >= 200 && c <= 30000) {
+      constraints.max_cost_inr_per_kg = c;
+      weights.cost += 0.15;
+      notes.push(`applied cost ceiling ≤ ₹${c.toLocaleString("en-IN")}/kg`);
+    }
+  }
+
+  const yieldMatch = text.match(
+    /(?:yield|strength|stress)\s*(?:>=?|above|min|of)?\s*(\d{2,4})\s*mpa/i
+  );
+  if (yieldMatch) {
+    const sy = Number(yieldMatch[1]);
+    if (sy >= 10 && sy <= 2500) {
+      constraints.min_yield_strength_mpa = sy;
+      notes.push(`set yield strength ≥ ${sy} MPa`);
+    }
+  }
+
+  const densityMatch = text.match(
+    /(?:density|rho)\s*(?:<=?|under|below|max)?\s*(\d+(?:\.\d+)?)\s*g\/?cm/i
+  );
+  if (densityMatch) {
+    const rho = Number(densityMatch[1]);
+    if (rho >= 0.05 && rho <= 12) {
+      constraints.max_density_g_cm3 = rho;
+      notes.push(`capped density ≤ ${rho} g/cm³`);
+    }
+  }
+
+  // Operational flags & chips
+  if (
+    chips.has("gps / rf safe") ||
+    /\b(gps|rf|gnss|non-conductive|nonconductive|insulat|dielectric|antenna)\b/.test(
+      text
+    )
+  ) {
+    constraints.require_non_conductive = true;
+    notes.push("enforced non-conductive / RF-transparent hard gate");
   }
 
   if (
     chips.has("crash resistant") ||
     /\b(crash|impact|tough|durable|hard landing|ductil)\b/.test(text)
   ) {
-    minKic = Math.max(minKic ?? 0, 4.0);
-    minDuctility = Math.max(minDuctility ?? 0, 2.0);
-    wAshby += 0.1;
-    appliedNotes.push("raised fracture toughness (≥4.0 MPa·m^0.5) & ductility (≥2.0%) for crash tolerance");
+    constraints.min_fracture_toughness_mpa_m05 = Math.max(
+      constraints.min_fracture_toughness_mpa_m05 ?? 0,
+      4.0
+    );
+    constraints.min_ductility_pct = Math.max(
+      constraints.min_ductility_pct ?? 0,
+      2.0
+    );
+    weights.ashby += 0.1;
+    notes.push("enforced K_Ic ≥ 4.0 MPa·m^0.5 and elongation ≥ 2.0%");
   }
 
   if (
     chips.has("college workshop / low budget") ||
-    /\b(college|student|budget|cheap|low cost|workshop|inexpensive|affordable)\b/.test(text)
+    /\b(college|student|workshop|low budget|affordable|inexpensive)\b/.test(text)
   ) {
-    maxCost = Math.min(maxCost ?? 2500, 2500);
-    wCost += 0.2;
-    wMach += 0.15;
-    wAshby = Math.max(0.25, wAshby - 0.15);
-    appliedNotes.push("capped material budget at ₹2,500/kg and elevated cost + workshop machinability weights");
+    constraints.max_cost_inr_per_kg = Math.min(
+      constraints.max_cost_inr_per_kg ?? 2500,
+      2500
+    );
+    weights.cost += 0.2;
+    weights.machinability += 0.15;
+    notes.push("applied workshop budget cap & boosted cost/machinability weights");
   }
 
   if (
     chips.has("high heat near motors") ||
-    /\b(heat|hot|thermal|motor|exhaust|desert|high temp|120c|150c)\b/.test(text)
+    /\b(high heat|high-temp|high temp|hot motor|exhaust|thermal)\b/.test(text)
   ) {
-    minTemp = Math.max(minTemp ?? 0, 115);
-    wTemp += 0.18;
-    appliedNotes.push("enforced continuous thermal floor ≥115 °C and elevated thermal weight");
+    constraints.min_service_temp_c = Math.max(
+      constraints.min_service_temp_c ?? 0,
+      115
+    );
+    weights.thermal += 0.2;
+    notes.push("raised thermal weight & service temp floor");
   }
 
-  if (/\b(3d print|fdm|sls|additive)\b/.test(text)) {
-    allowedProcesses = ["FDM 3D Printing", "SLS 3D Printing", "MJF 3D Printing", "High-Temp FDM 3D Printing"];
-    appliedNotes.push("restricted manufacturing to 3D printing processes");
-  } else if (/\b(cnc|mill|machin)\b/.test(text)) {
-    allowedProcesses = ["CNC Milling", "CNC Routing"];
-    appliedNotes.push("restricted manufacturing to CNC milling/routing");
+  if (/\b(3d print|fdm|sls|mjf|additive)\b/.test(text)) {
+    constraints.required_processes = [
+      "FDM 3D Printing",
+      "SLS 3D Printing",
+      "MJF 3D Printing",
+      "High-Temp FDM 3D Printing",
+    ];
+    notes.push("filtered to additive/3D printing processes");
+  } else if (/\b(cnc|mill|machin|rout)\b/.test(text)) {
+    constraints.required_processes = ["CNC Milling", "CNC Routing"];
+    notes.push("filtered to CNC milling/routing processes");
   }
 
-  // Parse explicit INR budget like "under 1500" or "₹3000"
-  const budgetMatch = text.match(/(?:under|below|max|<=?|₹|rs\.?)\s*(\d{3,5})\s*(?:inr|rs|\/kg|per kg)?/i);
-  if (budgetMatch) {
-    const parsed = Number(budgetMatch[1]);
-    if (parsed >= 250 && parsed <= 25000) {
-      maxCost = parsed;
-      appliedNotes.push(`applied explicit cost cap ₹${parsed}/kg`);
-    }
-  }
+  const finalRequest: PredictionRequest = {
+    profile_id: profileId,
+    objective_label: objectiveLabel ?? baseRequest.objective_label,
+    ashby_formula: customFormula ?? baseRequest.ashby_formula,
+    hard_constraints: constraints,
+    weights: normalizeWeights(weights),
+  };
 
-  const weights = normalizeWeightQuad(wAshby, wCost, wTemp, wMach);
+  const validated = validatePredictionRequest(finalRequest);
+  const safeRequest = validated.ok ? validated.data : buildPresetRequest("rotor_arm");
 
   const reasoning =
-    appliedNotes.length > 0
-      ? `Mapped mission to ${profile.name} (${profile.ashby_formula_label}); ${appliedNotes.join("; ")}.`
-      : `Applied verified default aerospace constraints and TOPSIS priority weights for ${profile.name} (${profile.ashby_formula_label}).`;
+    notes.length > 0
+      ? `Mapped query to ${safeRequest.objective_label ?? safeRequest.profile_id}; ${notes.join("; ")}.`
+      : `Loaded verified deterministic profile for ${safeRequest.objective_label ?? safeRequest.profile_id}.`;
 
   return {
-    component_id: componentId,
-    hard_constraints: {
-      require_non_conductive: requireNonConductive,
-      min_yield_strength_mpa: minYield,
-      min_youngs_modulus_gpa: minModulus,
-      min_ductility_pct: minDuctility,
-      min_fracture_toughness_mpa_m05: minKic,
-      max_density_g_cm3: maxDensity,
-      max_cost_inr: maxCost,
-      min_service_temp_c: minTemp,
-      allowed_processes: allowedProcesses,
-    },
-    weights,
+    prediction_request: safeRequest,
     reasoning,
     source: "deterministic-fallback",
   };
 }
 
+// ==================== DETERMINISTIC BRIEFING FALLBACK ====================
+
 function deterministicExplainTradeoffs(
-  input: z.infer<typeof ExplainTradeoffsRequestSchema>
+  input: z.infer<typeof ExplainTradeoffsInputSchema>
 ): z.infer<typeof ExplainTradeoffsOutputSchema> & {
   source: "deterministic-fallback";
 } {
+  const trace = input.audit_trace;
+
   if (input.overall_top3.length === 0) {
+    const topRelax = input.relaxation_suggestions[0];
     return {
-      headline: `No materials satisfied all active constraints for ${input.component_name}.`,
-      winner_verdict: `All ${input.disqualified_count} materials in the catalog were screened out by the current hard bounds. Relax one or more constraint thresholds (such as budget cap, minimum modulus, or process filter) to restore feasible candidates.`,
+      headline: `0 of ${trace.catalog_total} materials passed hard constraints for ${trace.objective_label}`,
+      winner_verdict: `Every catalog material was eliminated before ranking under active constraints (${trace.active_constraints_summary.join(", ") || "custom bounds"}). ${topRelax ? `Highest-impact fix: ${topRelax.action_description}` : "Relax one constraint threshold to restore feasible candidates."}`,
       runner_up_comparison:
-        "No runner-up comparison is available until at least two candidates pass the hard-constraint gate.",
+        "No TOPSIS comparison is possible until at least one candidate survives the hard-constraint gate.",
       pitfall_warnings: [
-        "Over-constrained design space: inspect the Disqualified drawer to see which bound eliminated viable aerospace alloys or composites.",
+        "Over-constrained design envelope: inspect the Disqualified drawer to review exact per-material elimination rules.",
       ],
-      disqualification_note: `${input.disqualified_count} of ${input.passed_count + input.disqualified_count} materials failed screening.`,
+      validation_checklist: [
+        "Verify whether the tightest thermal, cost, or conductivity gate is a true hard physical limit or a soft target.",
+        "Apply the top single-constraint relaxation suggestion to inspect near-miss candidates.",
+        "Re-check manufacturing process compatibility if an additive or CNC-only filter eliminated viable alloys/composites.",
+      ],
+      disqualification_note: `${trace.disqualified_count} materials eliminated across active rules (${trace.active_constraints_summary.join(" · ") || "none"}).`,
       category_insight:
-        "Independent single-property leaders require at least one passing candidate.",
+        "Independent single-property leaders populate automatically once at least one candidate passes screening.",
       source: "deterministic-fallback",
     };
   }
@@ -384,24 +500,26 @@ function deterministicExplainTradeoffs(
   const first = input.overall_top3[0];
   const second = input.overall_top3[1];
   const third = input.overall_top3[2];
+  const w = trace.normalized_weights;
 
-  const headline = `${first.name} leads ${input.component_name} (TOPSIS C_i = ${first.topsis_score.toFixed(3)})`;
+  const headline = `${first.name} leads ${trace.objective_label} (C_i = ${first.topsis_score.toFixed(4)})`;
 
   const winnerVerdict =
-    `${first.name} (${first.category}) ranked #1 with closeness score C_i = ${first.topsis_score.toFixed(3)}, ` +
-    `delivering an Ashby index of ${first.ashby_index.toFixed(2)} ${input.ashby_unit} at ₹${first.cost_per_kg_inr.toLocaleString("en-IN")}/kg, ` +
-    `${first.max_service_temp_c} °C service ceiling, and ${first.machinability_rating}/5 machinability` +
-    `${first.is_pareto_optimal ? " (Pareto-optimal on Cost vs. Ashby)." : "."}`;
+    `${first.name} (${first.category}) achieved the highest TOPSIS closeness score (C_i = ${first.topsis_score.toFixed(4)}) ` +
+    `under ${trace.formula_string}, combining an Ashby index of ${first.ashby_index.toFixed(2)} ${trace.formula_unit.split(" ")[0]} ` +
+    `with ₹${first.cost_inr_per_kg.toLocaleString("en-IN")}/kg unit cost, ${first.max_service_temp_c} °C continuous thermal ceiling, ` +
+    `and ${first.machinability_1_to_5}/5 machinability${first.is_pareto_optimal ? " on the 2D Pareto frontier." : "."}`;
 
-  let runnerUpComparison = "Only one candidate passed all hard constraints.";
+  let runnerUpComparison =
+    "Only one material satisfied all hard constraints, receiving C_i = 1.0000 by default.";
   if (second && third) {
     runnerUpComparison =
-      `#2 ${second.name} (C_i = ${second.topsis_score.toFixed(3)}, Ashby = ${second.ashby_index.toFixed(2)}, ₹${second.cost_per_kg_inr.toLocaleString("en-IN")}/kg) ` +
-      `and #3 ${third.name} (C_i = ${third.topsis_score.toFixed(3)}, Ashby = ${third.ashby_index.toFixed(2)}, ₹${third.cost_per_kg_inr.toLocaleString("en-IN")}/kg) ` +
-      `trailed #1 under the active weight vector (Ashby ${(input.weights.ashby_index * 100).toFixed(0)}%, Cost ${(input.weights.cost * 100).toFixed(0)}%, Thermal ${(input.weights.temp_resistance * 100).toFixed(0)}%, Machinability ${(input.weights.machinability * 100).toFixed(0)}%).`;
+      `#2 ${second.name} (C_i = ${second.topsis_score.toFixed(4)}, Ashby = ${second.ashby_index.toFixed(2)}, ₹${second.cost_inr_per_kg.toLocaleString("en-IN")}/kg) ` +
+      `and #3 ${third.name} (C_i = ${third.topsis_score.toFixed(4)}, Ashby = ${third.ashby_index.toFixed(2)}, ₹${third.cost_inr_per_kg.toLocaleString("en-IN")}/kg) ` +
+      `trailed #1 under the active weight vector (Ashby ${(w.ashby * 100).toFixed(0)}%, Cost ${(w.cost * 100).toFixed(0)}%, Thermal ${(w.thermal * 100).toFixed(0)}%, Machinability ${(w.machinability * 100).toFixed(0)}%).`;
   } else if (second) {
     runnerUpComparison =
-      `#2 ${second.name} scored C_i = ${second.topsis_score.toFixed(3)} with Ashby = ${second.ashby_index.toFixed(2)} at ₹${second.cost_per_kg_inr.toLocaleString("en-IN")}/kg.`;
+      `#2 ${second.name} scored C_i = ${second.topsis_score.toFixed(4)} with Ashby = ${second.ashby_index.toFixed(2)} at ₹${second.cost_inr_per_kg.toLocaleString("en-IN")}/kg.`;
   }
 
   const pitfallWarnings: string[] = [];
@@ -411,59 +529,71 @@ function deterministicExplainTradeoffs(
     }
   }
   if (first.known_pitfalls[1] && pitfallWarnings.length < 4) {
-    pitfallWarnings.push(`[#1 Caution] ${first.known_pitfalls[1]}`);
+    pitfallWarnings.push(`[#1 Secondary Caveat] ${first.known_pitfalls[1]}`);
   }
 
-  const sampleDq = input.disqualified_sample
+  const validationChecklist = [
+    `Validate ${first.name} joint/fastener bearing capacity under 1.5x peak flight/operating load (${first.yield_strength_mpa} MPa yield allowable).`,
+    first.is_electrically_conductive
+      ? `Isolate ${first.name} electrically at dissimilar-metal joints and verify GNSS/RF antenna standoff clearance.`
+      : `Confirm RF transparency and moisture/UV environmental sealing for ${first.name} under field operating humidity.`,
+    `Verify thermal margin against ${first.max_service_temp_c} °C continuous ceiling (Tg/Tm ${first.melting_or_tg_c} °C) and confirm shop tooling for ${first.processes[0]}.`,
+  ];
+
+  const dqPreview = input.disqualified_sample
     .slice(0, 3)
     .map((d) => `${d.name} (${d.reasons[0]})`)
     .join("; ");
   const disqualificationNote =
-    input.disqualified_count > 0
-      ? `${input.disqualified_count} materials disqualified before ranking. Notable rejections: ${sampleDq}.`
-      : "All catalog materials satisfied the active hard constraints.";
+    trace.disqualified_count > 0
+      ? `${trace.disqualified_count} of ${trace.catalog_total} materials disqualified before TOPSIS. Representative rejections: ${dqPreview}.`
+      : `All ${trace.catalog_total} catalog materials satisfied active hard constraints.`;
 
-  const stressTop = input.category_top3.stress_limit[0];
-  const ashbyTop = input.category_top3.stiffness_to_weight[0];
-  const thermalTop = input.category_top3.thermal_limit[0];
+  const sTop = input.category_leaders.stress_limit[0];
+  const aTop = input.category_leaders.stiffness_to_weight[0];
+  const tTop = input.category_leaders.thermal_limit[0];
   const categoryInsight =
-    stressTop && ashbyTop && thermalTop
-      ? `Single-property leaders differ from the balanced TOPSIS winner: ${stressTop.materialName} leads Stress Limit (${stressTop.metricDisplay}), ${ashbyTop.materialName} leads pure Ashby performance (${ashbyTop.metricDisplay}), and ${thermalTop.materialName} leads Thermal Limit (${thermalTop.metricDisplay}).`
-      : "Independent single-property leaders reflect extreme single-axis performance rather than multi-criteria balance.";
+    sTop && aTop && tTop
+      ? `Independent single-axis extremes: ${sTop.material_name} leads Yield (${sTop.metric_display}), ${aTop.material_name} leads pure Ashby (${aTop.metric_display}), and ${tTop.material_name} leads Thermal Limit (${tTop.metric_display}).`
+      : "Single-property leaders reflect isolated extremes rather than weighted multi-criteria balance.";
 
   return {
     headline,
     winner_verdict: winnerVerdict,
     runner_up_comparison: runnerUpComparison,
-    pitfall_warnings: pitfallWarnings.length > 0 ? pitfallWarnings : ["Inspect material datasheets before flight qualification."],
+    pitfall_warnings:
+      pitfallWarnings.length > 0
+        ? pitfallWarnings
+        : ["Verify supplier lot certificates prior to qualification."],
+    validation_checklist: validationChecklist,
     disqualification_note: disqualificationNote,
     category_insight: categoryInsight,
     source: "deterministic-fallback",
   };
 }
 
-// ==================== ROUTES ====================
+// ==================== EXPRESS ROUTES ====================
 
 app.get("/api/health", (_req, res) => {
   res.json({
     ok: true,
     aiConfigured: GEMINI_API_KEY.length > 0,
     model: GEMINI_API_KEY.length > 0 ? GEMINI_MODEL : "deterministic-fallback",
+    engineVersion: "2.0.0",
   });
 });
 
 app.post("/api/parse-mission", async (req, res) => {
-  const parsedReq = ParseMissionRequestSchema.safeParse(req.body);
-  if (!parsedReq.success) {
+  const parsed = ParseMissionInputSchema.safeParse(req.body);
+  if (!parsed.success) {
     res.status(400).json({
       error: "Invalid request payload",
-      details: parsedReq.error.flatten(),
+      details: parsed.error.flatten(),
     });
     return;
   }
 
-  const input = parsedReq.data;
-
+  const input = parsed.data;
   if (!GEMINI_API_KEY) {
     res.json(deterministicParseMission(input));
     return;
@@ -472,98 +602,13 @@ app.post("/api/parse-mission", async (req, res) => {
   try {
     const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
     const systemInstruction = [
-      "You are a senior UAV aerospace structures engineer translating a user's plain-English mission brief and quick-toggle chips into deterministic material-screening parameters.",
-      "Available component_id values: rotor_arm, fuselage_frame, landing_skid, electronics_bay, motor_mount.",
-      "Available manufacturing process names include: Autoclave Prepreg, Roll Wrapping, Filament Winding, Wet Layup, Vacuum Infusion, CNC Routing, CNC Milling, Waterjet, Sheet Bending, Injection Molding, FDM 3D Printing, SLS 3D Printing, MJF 3D Printing, High-Temp FDM 3D Printing.",
-      "Rules:",
-      "1. If electronics_bay or GPS/RF safety is requested, set require_non_conductive=true.",
-      "2. Set numeric constraints to null if the user did not imply a hard bound, or to realistic aerospace SI numbers if implied.",
-      "3. The four weights (weight_ashby_index, weight_cost, weight_temp_resistance, weight_machinability) must be positive numbers summing to 1.0.",
-      "4. Keep reasoning concise (1-2 sentences) explaining how the brief mapped to constraints and weights.",
-    ].join("\n");
-
-    const prompt = JSON.stringify({
-      brief: input.brief,
-      selected_chips: input.selected_chips,
-      current_component_id: input.current_component_id ?? "rotor_arm",
-    });
-
-    const response = await ai.models.generateContent({
-      model: GEMINI_MODEL,
-      contents: prompt,
-      config: {
-        systemInstruction,
-        responseMimeType: "application/json",
-        responseJsonSchema: PARSE_MISSION_JSON_SCHEMA,
-        temperature: 0.1,
-      },
-    });
-
-    const rawText = response.text;
-    if (!rawText) {
-      throw new Error("Empty Gemini response");
-    }
-
-    const flat = GeminiParseMissionFlatSchema.parse(JSON.parse(rawText));
-    const weights = normalizeWeightQuad(
-      flat.weight_ashby_index,
-      flat.weight_cost,
-      flat.weight_temp_resistance,
-      flat.weight_machinability
-    );
-
-    const formatted = ParseMissionResponseSchema.parse({
-      component_id: flat.component_id,
-      hard_constraints: {
-        require_non_conductive: flat.require_non_conductive,
-        min_yield_strength_mpa: flat.min_yield_strength_mpa,
-        min_youngs_modulus_gpa: flat.min_youngs_modulus_gpa,
-        min_ductility_pct: flat.min_ductility_pct,
-        min_fracture_toughness_mpa_m05: flat.min_fracture_toughness_mpa_m05,
-        max_density_g_cm3: flat.max_density_g_cm3,
-        max_cost_inr: flat.max_cost_inr,
-        min_service_temp_c: flat.min_service_temp_c,
-        allowed_processes: flat.allowed_processes,
-      },
-      weights,
-      reasoning: flat.reasoning,
-      source: "gemini",
-    });
-
-    res.json(formatted);
-  } catch (err) {
-    console.warn(
-      "[/api/parse-mission] Gemini call failed, using deterministic fallback:",
-      err instanceof Error ? err.message : String(err)
-    );
-    res.json(deterministicParseMission(input));
-  }
-});
-
-app.post("/api/explain-tradeoffs", async (req, res) => {
-  const parsedReq = ExplainTradeoffsRequestSchema.safeParse(req.body);
-  if (!parsedReq.success) {
-    res.status(400).json({
-      error: "Invalid engine output payload",
-      details: parsedReq.error.flatten(),
-    });
-    return;
-  }
-
-  const input = parsedReq.data;
-
-  if (!GEMINI_API_KEY || input.overall_top3.length === 0) {
-    res.json(deterministicExplainTradeoffs(input));
-    return;
-  }
-
-  try {
-    const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
-    const systemInstruction = [
-      "You are an aerospace materials engineering reviewer producing a grounded trade-off briefing strictly from deterministic TOPSIS/Ashby engine output.",
-      "STRICT GROUNDING RULE: NEVER invent, extrapolate, or modify ANY numeric material property, cost, temperature, rank, or failure mode. Cite ONLY values and known_pitfalls explicitly present in the provided JSON.",
-      "Explain clearly why #1 beat #2 and #3 under the provided weights, highlight the most critical real engineering pitfalls from known_pitfalls, summarize key disqualifications, and contrast overall TOPSIS winners with the independent single-property category leaders.",
-      "Write crisp, authoritative engineering prose without hype or fluff.",
+      "You are a senior aerospace & mechanical materials engineer translating ANY plain-English component/material query into a strict deterministic PredictionRequest.",
+      `Allowed profile_id values: ${PROFILE_IDS.join(", ")}. Use a preset only if the query clearly targets that UAV subsystem; otherwise set profile_id="custom" and specify a safe structured Ashby formula using custom_numerator, custom_numerator_exp, custom_denominator, custom_denominator_exp (or an ashby_preset_id).`,
+      `Allowed numeric properties for Ashby formulas: ${NUMERIC_PROPERTY_KEYS.join(", ")}.`,
+      `Allowed ashby_preset_id values: ${ASHBY_PRESET_IDS.join(", ")}.`,
+      "Set optional numeric constraint bounds to null when not implied; set realistic SI/INR numbers when requested (e.g., >=250°C -> min_service_temp_c=250).",
+      "If RF transparency, GPS/GNSS safety, or electrical insulation is implied, set require_non_conductive=true.",
+      "Weights (weight_ashby, weight_cost, weight_thermal, weight_machinability, weight_strength) must be non-negative and sum to 1.0.",
     ].join("\n");
 
     const response = await ai.models.generateContent({
@@ -572,24 +617,137 @@ app.post("/api/explain-tradeoffs", async (req, res) => {
       config: {
         systemInstruction,
         responseMimeType: "application/json",
-        responseJsonSchema: EXPLAIN_TRADEOFFS_JSON_SCHEMA,
+        responseJsonSchema: GEMINI_PARSE_MISSION_JSON_SCHEMA,
+        temperature: 0.1,
+      },
+    });
+
+    if (!response.text) throw new Error("Empty Gemini response");
+    const flat = GeminiFlatMissionSchema.parse(JSON.parse(response.text));
+
+    let ashbyFormula: AshbyFormula;
+    if (flat.ashby_preset_id) {
+      ashbyFormula = {
+        preset_id: flat.ashby_preset_id,
+        label: flat.objective_label,
+      };
+    } else if (flat.custom_numerator && flat.custom_numerator_exp) {
+      ashbyFormula = {
+        numerator: flat.custom_numerator,
+        numerator_exp: flat.custom_numerator_exp,
+        denominator: flat.custom_denominator,
+        denominator_exp: flat.custom_denominator_exp ?? 1,
+        label: flat.objective_label,
+      };
+    } else {
+      ashbyFormula = { preset_id: "specific_strength" };
+    }
+
+    const hardConstraints: HardConstraints = {
+      require_non_conductive: flat.require_non_conductive,
+    };
+    if (flat.max_cost_inr_per_kg !== null)
+      hardConstraints.max_cost_inr_per_kg = flat.max_cost_inr_per_kg;
+    if (flat.min_service_temp_c !== null)
+      hardConstraints.min_service_temp_c = flat.min_service_temp_c;
+    if (flat.min_yield_strength_mpa !== null)
+      hardConstraints.min_yield_strength_mpa = flat.min_yield_strength_mpa;
+    if (flat.min_youngs_modulus_gpa !== null)
+      hardConstraints.min_youngs_modulus_gpa = flat.min_youngs_modulus_gpa;
+    if (flat.min_ductility_pct !== null)
+      hardConstraints.min_ductility_pct = flat.min_ductility_pct;
+    if (flat.min_fracture_toughness_mpa_m05 !== null)
+      hardConstraints.min_fracture_toughness_mpa_m05 =
+        flat.min_fracture_toughness_mpa_m05;
+    if (flat.max_density_g_cm3 !== null)
+      hardConstraints.max_density_g_cm3 = flat.max_density_g_cm3;
+    if (flat.min_machinability_1_to_5 !== null)
+      hardConstraints.min_machinability_1_to_5 = flat.min_machinability_1_to_5;
+    if (flat.required_processes && flat.required_processes.length > 0)
+      hardConstraints.required_processes = flat.required_processes;
+
+    const candidateReq = {
+      profile_id: flat.profile_id,
+      objective_label: flat.objective_label,
+      ashby_formula: ashbyFormula,
+      hard_constraints: hardConstraints,
+      weights: normalizeWeights({
+        ashby: flat.weight_ashby,
+        cost: flat.weight_cost,
+        thermal: flat.weight_thermal,
+        machinability: flat.weight_machinability,
+        strength: flat.weight_strength,
+      }),
+    };
+
+    const validated = validatePredictionRequest(candidateReq);
+    if (!validated.ok) {
+      throw new Error(
+        `LLM output failed schema.ts validation: ${JSON.stringify(validated.errors)}`
+      );
+    }
+
+    res.json({
+      prediction_request: validated.data,
+      reasoning: flat.reasoning,
+      source: "gemini",
+    });
+  } catch (err) {
+    console.warn(
+      "[/api/parse-mission] Falling back to deterministic parser:",
+      err instanceof Error ? err.message : String(err)
+    );
+    res.json(deterministicParseMission(input));
+  }
+});
+
+app.post("/api/explain-tradeoffs", async (req, res) => {
+  const parsed = ExplainTradeoffsInputSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      error: "Invalid deterministic prediction payload",
+      details: parsed.error.flatten(),
+    });
+    return;
+  }
+
+  const input = parsed.data;
+  if (!GEMINI_API_KEY || input.overall_top3.length === 0) {
+    res.json(deterministicExplainTradeoffs(input));
+    return;
+  }
+
+  try {
+    const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
+    const systemInstruction = [
+      "You are an aerospace materials engineering reviewer writing a concise, strictly grounded trade-off briefing from deterministic engine JSON.",
+      "ABSOLUTE RULE: NEVER invent, alter, round inaccurately, or extrapolate ANY numeric value, unit, price, temperature, or property. Cite ONLY exact numbers and known_pitfalls present in the input JSON.",
+      "Produce: headline, winner_verdict, runner_up_comparison, pitfall_warnings (quoting real pitfalls from top 3), validation_checklist (exactly 3 concise physical/shop checks grounded in the winner's specs & pitfalls), disqualification_note, and category_insight.",
+      "Tone: calm, authoritative engineering editorial prose. Zero marketing hype.",
+    ].join("\n");
+
+    const response = await ai.models.generateContent({
+      model: GEMINI_MODEL,
+      contents: JSON.stringify(input),
+      config: {
+        systemInstruction,
+        responseMimeType: "application/json",
+        responseJsonSchema: GEMINI_EXPLAIN_JSON_SCHEMA,
         temperature: 0.15,
       },
     });
 
-    const rawText = response.text;
-    if (!rawText) {
-      throw new Error("Empty Gemini response");
-    }
-
-    const validated = ExplainTradeoffsOutputSchema.parse(JSON.parse(rawText));
+    if (!response.text) throw new Error("Empty Gemini response");
+    const validated = ExplainTradeoffsOutputSchema.parse(
+      JSON.parse(response.text)
+    );
     res.json({
       ...validated,
       source: "gemini",
     });
   } catch (err) {
     console.warn(
-      "[/api/explain-tradeoffs] Gemini call failed, using deterministic fallback:",
+      "[/api/explain-tradeoffs] Falling back to deterministic briefing:",
       err instanceof Error ? err.message : String(err)
     );
     res.json(deterministicExplainTradeoffs(input));
@@ -598,6 +756,6 @@ app.post("/api/explain-tradeoffs", async (req, res) => {
 
 app.listen(PORT, () => {
   console.log(
-    `[AeroMat API] Listening on http://localhost:${PORT} (Gemini: ${GEMINI_API_KEY ? GEMINI_MODEL : "deterministic-fallback"})`
+    `[AeroMat API v2.0] http://localhost:${PORT} (AI: ${GEMINI_API_KEY ? GEMINI_MODEL : "deterministic-fallback"})`
   );
 });
