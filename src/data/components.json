@@ -10,6 +10,7 @@
       "require_non_conductive": false,
       "min_yield_strength_mpa": 150,
       "min_youngs_modulus_gpa": 20,
+      "min_ductility_pct": 1.0,
       "min_service_temp_c": 60
     },
     "default_weights": {
@@ -29,6 +30,7 @@
     "default_hard_constraints": {
       "require_non_conductive": false,
       "min_yield_strength_mpa": 45,
+      "min_ductility_pct": 1.0,
       "min_service_temp_c": 60
     },
     "default_weights": {
@@ -68,7 +70,8 @@
     "default_hard_constraints": {
       "require_non_conductive": true,
       "min_service_temp_c": 75,
-      "min_yield_strength_mpa": 40
+      "min_yield_strength_mpa": 40,
+      "min_ductility_pct": 1.0
     },
     "default_weights": {
       "ashby_index": 0.35,
@@ -88,7 +91,8 @@
       "require_non_conductive": false,
       "min_service_temp_c": 100,
       "min_yield_strength_mpa": 80,
-      "min_youngs_modulus_gpa": 3.5
+      "min_youngs_modulus_gpa": 3.5,
+      "min_ductility_pct": 1.0
     },
     "default_weights": {
       "ashby_index": 0.40,

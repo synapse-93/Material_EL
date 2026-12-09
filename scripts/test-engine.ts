@@ -172,9 +172,9 @@ for (const s of zeroRes.relaxation_suggestions) {
 // ------------------------------------------------------------------
 const singleRes = runMaterialPrediction(
   buildCustomRequest({
-    objective_label: "High-Temp RF-Transparent Insulator (>=250°C)",
+    objective_label: "Ultra-High-Temp RF-Transparent Ceramic (>=500°C)",
     hard_constraints: {
-      min_service_temp_c: 250,
+      min_service_temp_c: 500,
       require_non_conductive: true,
     },
   }),
@@ -275,4 +275,112 @@ if (!badRes.ok) {
   );
 }
 
-console.log("\nALL 7 ENGINE & EDGE-CASE TESTS PASSED.");
+// ------------------------------------------------------------------
+// TEST 8: "A wire for 230W charging cable" (Electrical Conductor)
+// ------------------------------------------------------------------
+const wireRes = runMaterialPrediction(
+  buildCustomRequest({
+    objective_label: "A wire for 230W charging cable",
+    ashby_formula: { preset_id: "electrical_conductor" },
+    hard_constraints: {
+      min_electrical_conductivity_ms_m: 10,
+      min_service_temp_c: 90,
+    },
+    weights: {
+      ashby: 0.6,
+      cost: 0.2,
+      thermal: 0.1,
+      machinability: 0.1,
+      strength: 0,
+    },
+  }),
+  catalog
+);
+if (!wireRes.ok) throw new Error("230W wire prediction failed");
+assert.ok(
+  wireRes.ranked[0].material.id.startsWith("cu_"),
+  `Expected Copper #1 for 230W wire, got ${wireRes.ranked[0].material.name}`
+);
+const top3WireIds = wireRes.ranked.slice(0, 3).map((r) => r.material.id);
+assert.ok(
+  top3WireIds.includes("cu_c11000_etp") || top3WireIds.includes("cu_c10100_ofhc")
+);
+assert.ok(top3WireIds.includes("al_1350_h19"));
+// Ensure CFRP & polymers are disqualified
+for (const m of wireRes.passing) {
+  assert.ok(m.electrical_conductivity_ms_m >= 10);
+  assert.notEqual(m.category, "Composites");
+  assert.notEqual(m.category, "Polymers");
+}
+console.log("\n=== TEST 8: 230W CHARGING CABLE CONDUCTOR ===");
+for (const r of wireRes.ranked.slice(0, 3)) {
+  console.log(
+    `  #${r.rank} ${r.material.name} | C_i=${r.topsis_score.toFixed(4)} | σ_e=${r.material.electrical_conductivity_ms_m} MS/m | ₹${r.material.cost_inr_per_kg}/kg`
+  );
+}
+
+// ------------------------------------------------------------------
+// TEST 9: "Lightweight heatsink for 100W ESC" (Thermal Dissipation k / ρ)
+// ------------------------------------------------------------------
+const heatsinkRes = runMaterialPrediction(
+  buildCustomRequest({
+    objective_label: "Lightweight heatsink for 100W ESC",
+    ashby_formula: { preset_id: "thermal_dissipation" },
+    hard_constraints: {
+      min_thermal_conductivity_w_mk: 80,
+      min_service_temp_c: 100,
+    },
+    weights: {
+      ashby: 0.55,
+      cost: 0.2,
+      thermal: 0.15,
+      machinability: 0.1,
+      strength: 0,
+    },
+  }),
+  catalog
+);
+if (!heatsinkRes.ok) throw new Error("ESC heatsink prediction failed");
+assert.equal(heatsinkRes.ranked[0].material.id, "al_1350_h19");
+console.log("\n=== TEST 9: LIGHTWEIGHT HEATSINK FOR 100W ESC (k / ρ) ===");
+for (const r of heatsinkRes.ranked.slice(0, 3)) {
+  console.log(
+    `  #${r.rank} ${r.material.name} | C_i=${r.topsis_score.toFixed(4)} | k/ρ=${r.ashby_index.toFixed(1)} | k=${r.material.thermal_conductivity_w_mk} W/m·K | ₹${r.material.cost_inr_per_kg}/kg`
+  );
+}
+
+// ------------------------------------------------------------------
+// TEST 10: Flexible High-Temp Cable Jacket / Insulation
+// ------------------------------------------------------------------
+const jacketRes = runMaterialPrediction(
+  buildCustomRequest({
+    objective_label: "Flexible cable jacket / wire insulation",
+    ashby_formula: { preset_id: "thermal_lightweight" },
+    hard_constraints: {
+      require_non_conductive: true,
+      min_ductility_pct: 40,
+      min_service_temp_c: 90,
+    },
+    weights: {
+      ashby: 0.4,
+      cost: 0.25,
+      thermal: 0.25,
+      machinability: 0.1,
+      strength: 0,
+    },
+  }),
+  catalog
+);
+if (!jacketRes.ok) throw new Error("Cable jacket prediction failed");
+const jacketIds = jacketRes.passing.map((m) => m.id);
+assert.ok(jacketIds.includes("ptfe_teflon"));
+assert.ok(jacketIds.includes("silicone_vmq"));
+assert.ok(jacketIds.includes("xlpe_insulation"));
+console.log("\n=== TEST 10: CABLE JACKET / INSULATION ===");
+for (const r of jacketRes.ranked.slice(0, 3)) {
+  console.log(
+    `  #${r.rank} ${r.material.name} | C_i=${r.topsis_score.toFixed(4)} | T_max=${r.material.max_service_temp_c}°C | ε=${r.material.elongation_at_break_pct}% | ₹${r.material.cost_inr_per_kg}/kg`
+  );
+}
+
+console.log("\nALL 10 ENGINE & EDGE-CASE TESTS PASSED.");

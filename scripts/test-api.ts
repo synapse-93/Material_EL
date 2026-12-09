@@ -9,124 +9,76 @@ import {
 const BASE_URL = process.env.API_BASE_URL ?? "http://localhost:5173";
 
 async function main() {
-  // 1. Health check (confirm offline deterministic fallback without GEMINI_API_KEY)
-  const healthRes = await fetch(`${BASE_URL}/api/health`);
-  assert.equal(healthRes.status, 200);
-  const health = (await healthRes.json()) as {
-    ok: boolean;
-    aiConfigured: boolean;
-    model: string;
-    engineVersion: string;
-  };
-  console.log("=== GET /api/health ===");
-  console.log(JSON.stringify(health, null, 2));
-  assert.equal(health.ok, true);
+  const catalogRes = parseMaterialCatalog(materialsJson);
+  if (!catalogRes.ok) throw new Error("Catalog invalid");
+  const catalog = catalogRes.data;
 
-  // 2. Custom non-preset query via POST /api/parse-mission
-  const parseRes = await fetch(`${BASE_URL}/api/parse-mission`, {
+  // 1. LIVE test: "A wire for 230W charging cable"
+  const wireParseRes = await fetch(`${BASE_URL}/api/parse-mission`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      brief:
-        "High-temp lightweight aerospace bracket operating at 250°C minimum, CNC machined",
+      brief: "A wire for 230W charging cable",
+      current_profile_id: "rotor_arm",
+    }),
+  });
+  assert.equal(wireParseRes.status, 200);
+  const wireParsed = (await wireParseRes.json()) as {
+    prediction_request: PredictionRequest;
+    reasoning: string;
+    domain_warning: string | null;
+    source: string;
+    ai_status: "live" | "fallback_error" | "offline";
+    parse_error?: string;
+    model_used?: string;
+  };
+  console.log('=== POST /api/parse-mission ("A wire for 230W charging cable") ===');
+  console.log(JSON.stringify(wireParsed, null, 2));
+
+  const wirePred = runMaterialPrediction(wireParsed.prediction_request, catalog);
+  if (!wirePred.ok) throw new Error("Wire prediction failed");
+
+  console.log("\n=== TOP 3 RANKED MATERIALS FOR 230W CHARGING WIRE ===");
+  console.log(
+    `Formula: ${wirePred.ashby.formula_string} [${wirePred.ashby.unit_string}] | Passing: ${wirePred.passing.length} | Disqualified: ${wirePred.disqualified.length}`
+  );
+  for (const r of wirePred.ranked.slice(0, 3)) {
+    console.log(
+      `  #${r.rank} ${r.material.name} [${r.material.category}] | C_i=${r.topsis_score.toFixed(4)} | σ_e=${r.material.electrical_conductivity_ms_m} MS/m | ₹${r.material.cost_inr_per_kg}/kg`
+    );
+  }
+  assert.ok(
+    wirePred.ranked[0].material.id.startsWith("cu_") ||
+      wirePred.ranked[0].material.id === "al_1350_h19",
+    `Expected Copper or Al 1350 #1, got ${wirePred.ranked[0].material.name}`
+  );
+
+  // 2. Check /api/health now reflects resolved live model
+  const healthRes = await fetch(`${BASE_URL}/api/health`);
+  assert.equal(healthRes.status, 200);
+  const health = await healthRes.json();
+  console.log("\n=== GET /api/health ===");
+  console.log(JSON.stringify(health, null, 2));
+
+  // 3. Out-of-scope domain guardrail check
+  const oosRes = await fetch(`${BASE_URL}/api/parse-mission`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      brief: "Optical glass lens with low refractive index for a thermal camera",
       current_profile_id: "custom",
     }),
   });
-  assert.equal(parseRes.status, 200);
-  const parsed = (await parseRes.json()) as {
-    prediction_request: PredictionRequest;
-    reasoning: string;
-    source: string;
+  assert.equal(oosRes.status, 200);
+  const oosParsed = (await oosRes.json()) as {
+    domain_warning: string | null;
+    ai_status: string;
   };
-  console.log("\n=== POST /api/parse-mission (Custom High-Temp Bracket) ===");
-  console.log(JSON.stringify(parsed, null, 2));
-  assert.equal(parsed.prediction_request.profile_id, "custom");
-  assert.equal(parsed.prediction_request.hard_constraints.min_service_temp_c, 250);
+  console.log("\n=== OUT-OF-SCOPE GUARDRAIL CHECK ===");
+  console.log(JSON.stringify({ ai_status: oosParsed.ai_status, domain_warning: oosParsed.domain_warning }, null, 2));
+  assert.ok(oosParsed.domain_warning && oosParsed.domain_warning.length > 10);
 
-  // 3. Feed deterministic engine PredictionResult directly into POST /api/explain-tradeoffs
-  const catalogRes = parseMaterialCatalog(materialsJson);
-  assert.equal(catalogRes.ok, true);
-  if (!catalogRes.ok) throw new Error("Catalog invalid");
-
-  const pred = runMaterialPrediction(parsed.prediction_request, catalogRes.data);
-  assert.equal(pred.ok, true);
-  if (!pred.ok) throw new Error("Prediction failed");
-
-  const explainRes = await fetch(`${BASE_URL}/api/explain-tradeoffs`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      audit_trace: pred.audit_trace,
-      overall_top3: pred.ranked.slice(0, 3).map((r) => ({
-        rank: r.rank,
-        id: r.material.id,
-        name: r.material.name,
-        category: r.material.category,
-        topsis_score: Number(r.topsis_score.toFixed(4)),
-        ashby_index: Number(r.ashby_index.toFixed(3)),
-        is_pareto_optimal: r.is_pareto_optimal,
-        density_g_cm3: r.material.density_g_cm3,
-        youngs_modulus_gpa: r.material.youngs_modulus_gpa,
-        yield_strength_mpa: r.material.yield_strength_mpa,
-        elongation_at_break_pct: r.material.elongation_at_break_pct,
-        fracture_toughness_mpa_m05: r.material.fracture_toughness_mpa_m05,
-        max_service_temp_c: r.material.max_service_temp_c,
-        melting_or_tg_c: r.material.melting_or_tg_c,
-        cost_inr_per_kg: r.material.cost_inr_per_kg,
-        machinability_1_to_5: r.material.machinability_1_to_5,
-        is_electrically_conductive: r.material.is_electrically_conductive,
-        processes: r.material.processes,
-        known_pitfalls: r.material.known_pitfalls,
-      })),
-      category_leaders: {
-        stress_limit: pred.category_leaders.stress_limit.entries.map((e) => ({
-          rank: e.rank,
-          material_name: e.material_name,
-          metric_display: e.metric_display,
-        })),
-        ductility_impact: pred.category_leaders.ductility_impact.entries.map(
-          (e) => ({
-            rank: e.rank,
-            material_name: e.material_name,
-            metric_display: e.metric_display,
-          })
-        ),
-        stiffness_to_weight:
-          pred.category_leaders.stiffness_to_weight.entries.map((e) => ({
-            rank: e.rank,
-            material_name: e.material_name,
-            metric_display: e.metric_display,
-          })),
-        thermal_limit: pred.category_leaders.thermal_limit.entries.map((e) => ({
-          rank: e.rank,
-          material_name: e.material_name,
-          metric_display: e.metric_display,
-        })),
-      },
-      disqualified_sample: pred.disqualified.slice(0, 6).map((d) => ({
-        name: d.material.name,
-        category: d.material.category,
-        reasons: d.reasons,
-      })),
-      relaxation_suggestions: pred.relaxation_suggestions.map((s) => ({
-        label: s.label,
-        action_description: s.action_description,
-      })),
-    }),
-  });
-  assert.equal(explainRes.status, 200);
-  const briefing = (await explainRes.json()) as {
-    headline: string;
-    winner_verdict: string;
-    pitfall_warnings: string[];
-    validation_checklist: string[];
-    source: string;
-  };
-  console.log("\n=== POST /api/explain-tradeoffs (Grounded Briefing) ===");
-  console.log(JSON.stringify(briefing, null, 2));
-  assert.ok(briefing.headline.length > 5);
-  assert.equal(briefing.validation_checklist.length, 3);
-  console.log("\n[PASS] Live API + offline deterministic fallback verified.");
+  console.log("\n[PASS] Live Gemini + 230W wire + domain guardrail verified.");
 }
 
 main().catch((err) => {

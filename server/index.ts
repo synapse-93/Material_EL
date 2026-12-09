@@ -21,9 +21,76 @@ const app = express();
 app.use(cors());
 app.use(express.json({ limit: "1mb" }));
 
-const PORT = Number(process.env.PORT ?? 3001);
+const PORT = Number(process.env.PORT?.trim() || 3001);
 const GEMINI_API_KEY = (process.env.GEMINI_API_KEY ?? "").trim();
-const GEMINI_MODEL = (process.env.GEMINI_MODEL ?? "gemini-2.5-flash").trim();
+const FALLBACK_LIVE_MODEL = "gemini-3.5-flash-lite";
+let activeGeminiModel = process.env.GEMINI_MODEL?.trim() || FALLBACK_LIVE_MODEL;
+
+export type AiStatus = "live" | "fallback_error" | "offline";
+
+// ==================== GEMINI CALL HELPER (AUTO-RECOVER ON DEPRECATED MODEL 404) ====================
+
+function formatGeminiError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  try {
+    const parsed = JSON.parse(raw) as {
+      error?: { code?: number; status?: string; message?: string };
+    };
+    if (parsed?.error?.message) {
+      const code = parsed.error.code ? `${parsed.error.code} ` : "";
+      const status = parsed.error.status ? `(${parsed.error.status}) ` : "";
+      return `${code}${status}${parsed.error.message}`.slice(0, 280);
+    }
+  } catch {
+    // plain text error
+  }
+  return raw.slice(0, 280);
+}
+
+async function generateGeminiJson(params: {
+  contents: string;
+  systemInstruction: string;
+  responseJsonSchema: Record<string, unknown>;
+  temperature: number;
+}): Promise<{ text: string; modelUsed: string }> {
+  const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
+
+  const invoke = async (model: string) => {
+    const res = await ai.models.generateContent({
+      model,
+      contents: params.contents,
+      config: {
+        systemInstruction: params.systemInstruction,
+        responseMimeType: "application/json",
+        responseJsonSchema: params.responseJsonSchema,
+        temperature: params.temperature,
+      },
+    });
+    if (!res.text) {
+      throw new Error(`Empty response text from model "${model}"`);
+    }
+    return { text: res.text, modelUsed: model };
+  };
+
+  try {
+    return await invoke(activeGeminiModel);
+  } catch (firstErr) {
+    const msg = firstErr instanceof Error ? firstErr.message : String(firstErr);
+    const isDeprecatedOrNotFound =
+      /404|NOT_FOUND|no longer available/i.test(msg) &&
+      activeGeminiModel !== FALLBACK_LIVE_MODEL;
+
+    if (isDeprecatedOrNotFound) {
+      console.warn(
+        `[AeroMat API] Configured model "${activeGeminiModel}" returned 404; switching live model to "${FALLBACK_LIVE_MODEL}".`
+      );
+      const retry = await invoke(FALLBACK_LIVE_MODEL);
+      activeGeminiModel = FALLBACK_LIVE_MODEL;
+      return retry;
+    }
+    throw firstErr;
+  }
+}
 
 // ==================== REQUEST & RESPONSE SCHEMAS ====================
 
@@ -33,7 +100,6 @@ const ParseMissionInputSchema = z.object({
   current_profile_id: z.enum(PROFILE_IDS).optional(),
 });
 
-// Flat JSON schema required by Gemini structured outputs (all required, nullable where optional)
 const GeminiFlatMissionSchema = z.object({
   profile_id: z.enum(PROFILE_IDS),
   objective_label: z.string().min(2).max(120),
@@ -51,12 +117,15 @@ const GeminiFlatMissionSchema = z.object({
   min_fracture_toughness_mpa_m05: z.number().min(0).max(300).nullable(),
   max_density_g_cm3: z.number().positive().max(25).nullable(),
   min_machinability_1_to_5: z.number().min(1).max(5).nullable(),
+  min_electrical_conductivity_ms_m: z.number().min(0).max(100).nullable(),
+  min_thermal_conductivity_w_mk: z.number().min(0).max(1000).nullable(),
   required_processes: z.array(z.string().min(1)).nullable(),
   weight_ashby: z.number().min(0).max(1),
   weight_cost: z.number().min(0).max(1),
   weight_thermal: z.number().min(0).max(1),
   weight_machinability: z.number().min(0).max(1),
   weight_strength: z.number().min(0).max(1),
+  domain_warning: z.string().nullable(),
   reasoning: z.string().min(10),
 });
 
@@ -80,18 +149,24 @@ const GEMINI_PARSE_MISSION_JSON_SCHEMA = {
     "min_fracture_toughness_mpa_m05",
     "max_density_g_cm3",
     "min_machinability_1_to_5",
+    "min_electrical_conductivity_ms_m",
+    "min_thermal_conductivity_w_mk",
     "required_processes",
     "weight_ashby",
     "weight_cost",
     "weight_thermal",
     "weight_machinability",
     "weight_strength",
+    "domain_warning",
     "reasoning",
   ],
   properties: {
     profile_id: { type: "string", enum: [...PROFILE_IDS] },
     objective_label: { type: "string" },
-    ashby_preset_id: { type: ["string", "null"], enum: [...ASHBY_PRESET_IDS, null] },
+    ashby_preset_id: {
+      type: ["string", "null"],
+      enum: [...ASHBY_PRESET_IDS, null],
+    },
     custom_numerator: {
       type: ["string", "null"],
       enum: [...NUMERIC_PROPERTY_KEYS, null],
@@ -111,12 +186,15 @@ const GEMINI_PARSE_MISSION_JSON_SCHEMA = {
     min_fracture_toughness_mpa_m05: { type: ["number", "null"] },
     max_density_g_cm3: { type: ["number", "null"] },
     min_machinability_1_to_5: { type: ["number", "null"] },
+    min_electrical_conductivity_ms_m: { type: ["number", "null"] },
+    min_thermal_conductivity_w_mk: { type: ["number", "null"] },
     required_processes: { type: ["array", "null"], items: { type: "string" } },
     weight_ashby: { type: "number" },
     weight_cost: { type: "number" },
     weight_thermal: { type: "number" },
     weight_machinability: { type: "number" },
     weight_strength: { type: "number" },
+    domain_warning: { type: ["string", "null"] },
     reasoning: { type: "string" },
   },
 };
@@ -136,6 +214,8 @@ const ExplainRankedItemSchema = z.object({
   fracture_toughness_mpa_m05: z.number(),
   max_service_temp_c: z.number(),
   melting_or_tg_c: z.number(),
+  electrical_conductivity_ms_m: z.number().optional().default(0),
+  thermal_conductivity_w_mk: z.number().optional().default(0.25),
   cost_inr_per_kg: z.number(),
   machinability_1_to_5: z.number(),
   is_electrically_conductive: z.boolean(),
@@ -228,30 +308,84 @@ const GEMINI_EXPLAIN_JSON_SCHEMA = {
   },
 };
 
+// ==================== OUT-OF-SCOPE DOMAIN GUARDRAIL ====================
+
+function detectOutOfScopeDomain(text: string): string | null {
+  if (
+    /\b(optical|lens|refractive|transparent glass|prism|fiber optic|laser crystal|mirror coating)\b/i.test(
+      text
+    )
+  ) {
+    return "Out-of-scope physics: Optical properties (refractive index, Abbe number, optical transmittance) are not modeled in this 48-material structural/electrical/thermal catalog.";
+  }
+  if (
+    /\b(magnetic core|ferromagnetic|transformer core|permanent magnet|neodymium|permeability|inductor core|hysteresis)\b/i.test(
+      text
+    )
+  ) {
+    return "Out-of-scope physics: Magnetic properties (relative permeability μ_r, saturation flux density B_s, core loss) are not modeled in this catalog.";
+  }
+  if (
+    /\b(sulfuric acid|hydrochloric|nitric acid|acid[- ]resistant tank|caustic chemical tank|chemical reactor|corrosive acid)\b/i.test(
+      text
+    )
+  ) {
+    return "Out-of-scope physics: Chemical corrosion resistance tables (acid/alkali compatibility, permeation rates) are not modeled in this catalog; rankings reflect mechanical/thermal bounds only.";
+  }
+  if (
+    /\b(acoustic foam|soundproof|anechoic|biocompatible implant|surgical implant|bone screw|radiation shield|nuclear)\b/i.test(
+      text
+    )
+  ) {
+    return "Out-of-scope physics: Specialized acoustic, biomedical ISO-10993, or nuclear attenuation properties are not modeled in this catalog.";
+  }
+  return null;
+}
+
 // ==================== DETERMINISTIC GENERAL-PURPOSE PARSER ====================
 
 function deterministicParseMission(
-  input: z.infer<typeof ParseMissionInputSchema>
+  input: z.infer<typeof ParseMissionInputSchema>,
+  aiStatus: AiStatus,
+  parseError?: string
 ): {
   prediction_request: PredictionRequest;
   reasoning: string;
+  domain_warning: string | null;
   source: "deterministic-fallback";
+  ai_status: AiStatus;
+  parse_error?: string;
 } {
   const brief = input.brief.trim();
   const text = `${brief} ${input.selected_chips.join(" ")}`.toLowerCase();
   const chips = new Set(input.selected_chips.map((c) => c.toLowerCase()));
+  const domainWarning = detectOutOfScopeDomain(text);
 
-  // Detect whether query matches a UAV preset or a general custom engineering objective
   let profileId: ProfileId = input.current_profile_id ?? "rotor_arm";
   let objectiveLabel: string | undefined;
   let customFormula: AshbyFormula | undefined;
 
-  const explicitCustomIndicators =
-    /\b(bracket|heat ?shield|manifold|enclosure|exhaust|turbine|gear|shaft|housing|implant|thermal plate|strut|custom|pressure vessel|heatsink|spring|fixture|jig)\b/.test(
+  const isInsulationQuery =
+    /\b(jacket|insulat|sheath|dielectric|wire coating|cable cover|sleeving)\b/.test(
+      text
+    );
+  const isConductorQuery =
+    !isInsulationQuery &&
+    /\b(wire|cable|conductor|charging|busbar|power lead|current|amp|watt|\d+\s*w\b|usb-c|pd cable|harness)\b/.test(
+      text
+    );
+  const isHeatsinkQuery =
+    /\b(heatsink|heat ?sink|heat spreader|thermal dissipat|cooling fin|cold plate|esc cool|thermal pad)\b/.test(
+      text
+    );
+  const isGenericCustom =
+    /\b(bracket|heat ?shield|manifold|enclosure|exhaust|turbine|gear|shaft|housing|thermal plate|strut|custom|pressure vessel|spring|fixture|jig)\b/.test(
       text
     );
 
-  if (
+  if (isConductorQuery || isInsulationQuery || isHeatsinkQuery) {
+    profileId = "custom";
+  } else if (
     /\b(electronics bay|avionics bay|gps|gnss|radio|telemetry|radome|receiver|flight controller)\b/.test(
       text
     )
@@ -265,7 +399,7 @@ function deterministicParseMission(
     profileId = "fuselage_frame";
   } else if (/\b(rotor arm|boom|wing spar)\b/.test(text)) {
     profileId = "rotor_arm";
-  } else if (explicitCustomIndicators || input.current_profile_id === "custom") {
+  } else if (isGenericCustom || input.current_profile_id === "custom" || domainWarning) {
     profileId = "custom";
   }
 
@@ -278,9 +412,75 @@ function deterministicParseMission(
   const weights = { ...baseRequest.weights };
   const notes: string[] = [];
 
-  // Infer custom Ashby formula if custom objective
   if (profileId === "custom") {
-    if (/\b(stiff|rigid|deflection|beam|cantilever|boom|spar)\b/.test(text)) {
+    if (isConductorQuery) {
+      const weightCritical = /\b(lightweight|drone|uav|airborne|low mass|weight)\b/.test(
+        text
+      );
+      if (weightCritical) {
+        customFormula = {
+          numerator: "electrical_conductivity_ms_m",
+          numerator_exp: 1,
+          denominator: "density_g_cm3",
+          denominator_exp: 1,
+          label: "Specific Electrical Conductivity (σ_e / ρ)",
+        };
+        objectiveLabel = "Lightweight High-Current Conductor";
+      } else {
+        customFormula = {
+          numerator: "electrical_conductivity_ms_m",
+          numerator_exp: 1,
+          denominator: null,
+          denominator_exp: 0,
+          label: "Electrical Conductivity (σ_e)",
+        };
+        objectiveLabel = brief ? brief.slice(0, 64) : "High-Power Cable Conductor";
+      }
+      constraints.min_electrical_conductivity_ms_m = 10;
+      constraints.min_service_temp_c = 90;
+      weights.ashby = 0.6;
+      weights.cost = 0.2;
+      weights.thermal = 0.1;
+      weights.machinability = 0.1;
+      notes.push(
+        `optimized ${customFormula.label} with σ_e ≥ 10 MS/m (disqualifying CFRP & polymers)`
+      );
+    } else if (isInsulationQuery) {
+      customFormula = {
+        numerator: "max_service_temp_c",
+        numerator_exp: 1,
+        denominator: "density_g_cm3",
+        denominator_exp: 1,
+        label: "Specific Thermal Ceiling (T_max / ρ)",
+      };
+      objectiveLabel = brief ? brief.slice(0, 64) : "Cable Jacket / Electrical Insulation";
+      constraints.require_non_conductive = true;
+      constraints.min_ductility_pct = 40;
+      constraints.min_service_temp_c = 90;
+      weights.ashby = 0.4;
+      weights.cost = 0.25;
+      weights.thermal = 0.25;
+      weights.machinability = 0.1;
+      notes.push(
+        "enforced non-conductive insulator gate + flexibility (ε ≥ 40%) + T_max ≥ 90 °C"
+      );
+    } else if (isHeatsinkQuery) {
+      customFormula = {
+        numerator: "thermal_conductivity_w_mk",
+        numerator_exp: 1,
+        denominator: "density_g_cm3",
+        denominator_exp: 1,
+        label: "Specific Thermal Conductivity (k / ρ)",
+      };
+      objectiveLabel = brief ? brief.slice(0, 64) : "Lightweight Heatsink / Thermal Spreader";
+      constraints.min_thermal_conductivity_w_mk = 80;
+      constraints.min_service_temp_c = 100;
+      weights.ashby = 0.55;
+      weights.cost = 0.2;
+      weights.thermal = 0.15;
+      weights.machinability = 0.1;
+      notes.push("optimized k / ρ with k ≥ 80 W/m·K for high-flux heat dissipation");
+    } else if (/\b(stiff|rigid|deflection|beam|cantilever|boom|spar)\b/.test(text)) {
       customFormula = {
         numerator: "youngs_modulus_gpa",
         numerator_exp: 0.5,
@@ -289,6 +489,7 @@ function deterministicParseMission(
         label: "Beam Stiffness-to-Weight",
       };
       objectiveLabel = "Custom Stiff Lightweight Structure";
+      notes.push("constructed beam stiffness objective (E^0.5 / ρ)");
     } else if (/\b(impact|crash|tough|shock|fracture)\b/.test(text)) {
       customFormula = {
         numerator: "fracture_toughness_mpa_m05",
@@ -298,7 +499,8 @@ function deterministicParseMission(
         label: "Specific Impact Toughness",
       };
       objectiveLabel = "Custom Impact-Tolerant Component";
-    } else if (/\b(heat ?shield|thermal barrier|exhaust|insulator)\b/.test(text)) {
+      notes.push("constructed impact toughness objective (K_Ic / ρ)");
+    } else if (/\b(heat ?shield|thermal barrier|exhaust)\b/.test(text)) {
       customFormula = {
         numerator: "max_service_temp_c",
         numerator_exp: 1,
@@ -307,15 +509,7 @@ function deterministicParseMission(
         label: "Specific Thermal Ceiling",
       };
       objectiveLabel = "Custom High-Temperature Component";
-    } else if (/\b(cheap|lowest cost|budget)\b/.test(text) && /\b(stiff|modulus)\b/.test(text)) {
-      customFormula = {
-        numerator: "youngs_modulus_gpa",
-        numerator_exp: 0.5,
-        denominator: "cost_inr_per_kg",
-        denominator_exp: 1,
-        label: "Stiffness per Unit Cost",
-      };
-      objectiveLabel = "Custom Cost-Optimized Stiff Part";
+      notes.push("constructed specific thermal ceiling objective (T_max / ρ)");
     } else {
       customFormula = {
         numerator: "yield_strength_mpa",
@@ -327,17 +521,18 @@ function deterministicParseMission(
       objectiveLabel = brief
         ? brief.slice(0, 64).replace(/\s+\S*$/, "")
         : "Custom Specific-Strength Query";
+      notes.push(`constructed custom objective (${customFormula.label})`);
     }
-    notes.push(`constructed custom objective (${customFormula.label})`);
   }
 
-  // Extract explicit numeric bounds from plain-English text
-  const tempMatch = text.match(
-    /(?:temp(?:erature)?|heat|above|>=?|min|at least|service)\s*(?:of\s*)?(\d{2,3})\s*(?:°?\s*c\b|deg)/i
-  ) ?? text.match(/(\d{2,3})\s*°?\s*c\b/i);
+  // Extract explicit numeric bounds from text
+  const tempMatch =
+    text.match(
+      /(?:temp(?:erature)?|heat|above|>=?|min|at least|service)\s*(?:of\s*)?(\d{2,3})\s*(?:°?\s*c\b|deg)/i
+    ) ?? text.match(/(\d{2,3})\s*°?\s*c\b/i);
   if (tempMatch) {
     const t = Number(tempMatch[1]);
-    if (t >= 40 && t <= 1000) {
+    if (t >= 40 && t <= 1400) {
       constraints.min_service_temp_c = t;
       weights.thermal += 0.15;
       notes.push(`set thermal floor ≥ ${t} °C`);
@@ -378,31 +573,15 @@ function deterministicParseMission(
     }
   }
 
-  // Operational flags & chips
   if (
     chips.has("gps / rf safe") ||
-    /\b(gps|rf|gnss|non-conductive|nonconductive|insulat|dielectric|antenna)\b/.test(
-      text
-    )
+    (!isConductorQuery &&
+      /\b(gps|rf|gnss|non-conductive|nonconductive|insulat|dielectric|antenna)\b/.test(
+        text
+      ))
   ) {
     constraints.require_non_conductive = true;
-    notes.push("enforced non-conductive / RF-transparent hard gate");
-  }
-
-  if (
-    chips.has("crash resistant") ||
-    /\b(crash|impact|tough|durable|hard landing|ductil)\b/.test(text)
-  ) {
-    constraints.min_fracture_toughness_mpa_m05 = Math.max(
-      constraints.min_fracture_toughness_mpa_m05 ?? 0,
-      4.0
-    );
-    constraints.min_ductility_pct = Math.max(
-      constraints.min_ductility_pct ?? 0,
-      2.0
-    );
-    weights.ashby += 0.1;
-    notes.push("enforced K_Ic ≥ 4.0 MPa·m^0.5 and elongation ≥ 2.0%");
+    notes.push("enforced non-conductive hard gate");
   }
 
   if (
@@ -415,19 +594,7 @@ function deterministicParseMission(
     );
     weights.cost += 0.2;
     weights.machinability += 0.15;
-    notes.push("applied workshop budget cap & boosted cost/machinability weights");
-  }
-
-  if (
-    chips.has("high heat near motors") ||
-    /\b(high heat|high-temp|high temp|hot motor|exhaust|thermal)\b/.test(text)
-  ) {
-    constraints.min_service_temp_c = Math.max(
-      constraints.min_service_temp_c ?? 0,
-      115
-    );
-    weights.thermal += 0.2;
-    notes.push("raised thermal weight & service temp floor");
+    notes.push("applied workshop budget cap");
   }
 
   if (/\b(3d print|fdm|sls|mjf|additive)\b/.test(text)) {
@@ -437,10 +604,10 @@ function deterministicParseMission(
       "MJF 3D Printing",
       "High-Temp FDM 3D Printing",
     ];
-    notes.push("filtered to additive/3D printing processes");
+    notes.push("filtered to additive/3D printing");
   } else if (/\b(cnc|mill|machin|rout)\b/.test(text)) {
     constraints.required_processes = ["CNC Milling", "CNC Routing"];
-    notes.push("filtered to CNC milling/routing processes");
+    notes.push("filtered to CNC milling/routing");
   }
 
   const finalRequest: PredictionRequest = {
@@ -457,21 +624,28 @@ function deterministicParseMission(
   const reasoning =
     notes.length > 0
       ? `Mapped query to ${safeRequest.objective_label ?? safeRequest.profile_id}; ${notes.join("; ")}.`
-      : `Loaded verified deterministic profile for ${safeRequest.objective_label ?? safeRequest.profile_id}.`;
+      : `Loaded deterministic profile for ${safeRequest.objective_label ?? safeRequest.profile_id}.`;
 
   return {
     prediction_request: safeRequest,
     reasoning,
+    domain_warning: domainWarning,
     source: "deterministic-fallback",
+    ai_status: aiStatus,
+    ...(parseError ? { parse_error: parseError } : {}),
   };
 }
 
 // ==================== DETERMINISTIC BRIEFING FALLBACK ====================
 
 function deterministicExplainTradeoffs(
-  input: z.infer<typeof ExplainTradeoffsInputSchema>
+  input: z.infer<typeof ExplainTradeoffsInputSchema>,
+  aiStatus: AiStatus,
+  parseError?: string
 ): z.infer<typeof ExplainTradeoffsOutputSchema> & {
   source: "deterministic-fallback";
+  ai_status: AiStatus;
+  parse_error?: string;
 } {
   const trace = input.audit_trace;
 
@@ -479,21 +653,23 @@ function deterministicExplainTradeoffs(
     const topRelax = input.relaxation_suggestions[0];
     return {
       headline: `0 of ${trace.catalog_total} materials passed hard constraints for ${trace.objective_label}`,
-      winner_verdict: `Every catalog material was eliminated before ranking under active constraints (${trace.active_constraints_summary.join(", ") || "custom bounds"}). ${topRelax ? `Highest-impact fix: ${topRelax.action_description}` : "Relax one constraint threshold to restore feasible candidates."}`,
+      winner_verdict: `Every catalog material was eliminated under active constraints (${trace.active_constraints_summary.join(", ") || "custom bounds"}). ${topRelax ? `Recommended fix: ${topRelax.action_description}` : "Relax one constraint bound to restore candidates."}`,
       runner_up_comparison:
-        "No TOPSIS comparison is possible until at least one candidate survives the hard-constraint gate.",
+        "No TOPSIS comparison is possible until at least one candidate passes.",
       pitfall_warnings: [
-        "Over-constrained design envelope: inspect the Disqualified drawer to review exact per-material elimination rules.",
+        "Over-constrained design space: open the Disqualified drawer to inspect exact numeric deficits.",
       ],
       validation_checklist: [
-        "Verify whether the tightest thermal, cost, or conductivity gate is a true hard physical limit or a soft target.",
-        "Apply the top single-constraint relaxation suggestion to inspect near-miss candidates.",
-        "Re-check manufacturing process compatibility if an additive or CNC-only filter eliminated viable alloys/composites.",
+        "Confirm whether the tightest thermal, electrical, or cost bound is a strict physical limit.",
+        "Apply the highest-impact single-constraint relaxation suggestion to inspect near-miss candidates.",
+        "Verify process compatibility if a process filter eliminated viable materials.",
       ],
-      disqualification_note: `${trace.disqualified_count} materials eliminated across active rules (${trace.active_constraints_summary.join(" · ") || "none"}).`,
+      disqualification_note: `${trace.disqualified_count} materials eliminated across active rules.`,
       category_insight:
-        "Independent single-property leaders populate automatically once at least one candidate passes screening.",
+        "Single-property leaders populate once at least one candidate survives screening.",
       source: "deterministic-fallback",
+      ai_status: aiStatus,
+      ...(parseError ? { parse_error: parseError } : {}),
     };
   }
 
@@ -505,21 +681,21 @@ function deterministicExplainTradeoffs(
   const headline = `${first.name} leads ${trace.objective_label} (C_i = ${first.topsis_score.toFixed(4)})`;
 
   const winnerVerdict =
-    `${first.name} (${first.category}) achieved the highest TOPSIS closeness score (C_i = ${first.topsis_score.toFixed(4)}) ` +
-    `under ${trace.formula_string}, combining an Ashby index of ${first.ashby_index.toFixed(2)} ${trace.formula_unit.split(" ")[0]} ` +
-    `with ₹${first.cost_inr_per_kg.toLocaleString("en-IN")}/kg unit cost, ${first.max_service_temp_c} °C continuous thermal ceiling, ` +
-    `and ${first.machinability_1_to_5}/5 machinability${first.is_pareto_optimal ? " on the 2D Pareto frontier." : "."}`;
+    `${first.name} (${first.category}) ranked #1 with C_i = ${first.topsis_score.toFixed(4)} ` +
+    `under ${trace.formula_string}, delivering ${first.ashby_index.toFixed(2)} ${trace.formula_unit.split(" ")[0]} ` +
+    `at ₹${first.cost_inr_per_kg.toLocaleString("en-IN")}/kg, ${first.max_service_temp_c} °C thermal ceiling, ` +
+    `σ_e = ${first.electrical_conductivity_ms_m} MS/m, k = ${first.thermal_conductivity_w_mk} W/m·K, ` +
+    `and ${first.machinability_1_to_5}/5 machinability${first.is_pareto_optimal ? " (Pareto-optimal)." : "."}`;
 
   let runnerUpComparison =
-    "Only one material satisfied all hard constraints, receiving C_i = 1.0000 by default.";
+    "Only one candidate satisfied all hard constraints, receiving C_i = 1.0000.";
   if (second && third) {
     runnerUpComparison =
-      `#2 ${second.name} (C_i = ${second.topsis_score.toFixed(4)}, Ashby = ${second.ashby_index.toFixed(2)}, ₹${second.cost_inr_per_kg.toLocaleString("en-IN")}/kg) ` +
-      `and #3 ${third.name} (C_i = ${third.topsis_score.toFixed(4)}, Ashby = ${third.ashby_index.toFixed(2)}, ₹${third.cost_inr_per_kg.toLocaleString("en-IN")}/kg) ` +
-      `trailed #1 under the active weight vector (Ashby ${(w.ashby * 100).toFixed(0)}%, Cost ${(w.cost * 100).toFixed(0)}%, Thermal ${(w.thermal * 100).toFixed(0)}%, Machinability ${(w.machinability * 100).toFixed(0)}%).`;
+      `#2 ${second.name} (C_i = ${second.topsis_score.toFixed(4)}, index = ${second.ashby_index.toFixed(2)}, ₹${second.cost_inr_per_kg.toLocaleString("en-IN")}/kg) ` +
+      `and #3 ${third.name} (C_i = ${third.topsis_score.toFixed(4)}, index = ${third.ashby_index.toFixed(2)}, ₹${third.cost_inr_per_kg.toLocaleString("en-IN")}/kg) ` +
+      `trailed #1 under active weights (Ashby ${(w.ashby * 100).toFixed(0)}%, Cost ${(w.cost * 100).toFixed(0)}%, Thermal ${(w.thermal * 100).toFixed(0)}%, Machinability ${(w.machinability * 100).toFixed(0)}%).`;
   } else if (second) {
-    runnerUpComparison =
-      `#2 ${second.name} scored C_i = ${second.topsis_score.toFixed(4)} with Ashby = ${second.ashby_index.toFixed(2)} at ₹${second.cost_inr_per_kg.toLocaleString("en-IN")}/kg.`;
+    runnerUpComparison = `#2 ${second.name} scored C_i = ${second.topsis_score.toFixed(4)} (index = ${second.ashby_index.toFixed(2)}, ₹${second.cost_inr_per_kg.toLocaleString("en-IN")}/kg).`;
   }
 
   const pitfallWarnings: string[] = [];
@@ -533,11 +709,11 @@ function deterministicExplainTradeoffs(
   }
 
   const validationChecklist = [
-    `Validate ${first.name} joint/fastener bearing capacity under 1.5x peak flight/operating load (${first.yield_strength_mpa} MPa yield allowable).`,
+    `Verify ${first.name} meets operating load & current/thermal flux margins (σ_y = ${first.yield_strength_mpa} MPa, σ_e = ${first.electrical_conductivity_ms_m} MS/m, k = ${first.thermal_conductivity_w_mk} W/m·K).`,
     first.is_electrically_conductive
-      ? `Isolate ${first.name} electrically at dissimilar-metal joints and verify GNSS/RF antenna standoff clearance.`
-      : `Confirm RF transparency and moisture/UV environmental sealing for ${first.name} under field operating humidity.`,
-    `Verify thermal margin against ${first.max_service_temp_c} °C continuous ceiling (Tg/Tm ${first.melting_or_tg_c} °C) and confirm shop tooling for ${first.processes[0]}.`,
+      ? `Validate electrical termination resistance, galvanic isolation at dissimilar joints, and RF clearance for ${first.name}.`
+      : `Confirm dielectric standoff, abrasion resistance, and environmental sealing for ${first.name}.`,
+    `Confirm continuous thermal margin below ${first.max_service_temp_c} °C (Tg/Tm ${first.melting_or_tg_c} °C) and shop capability for ${first.processes[0]}.`,
   ];
 
   const dqPreview = input.disqualified_sample
@@ -546,16 +722,16 @@ function deterministicExplainTradeoffs(
     .join("; ");
   const disqualificationNote =
     trace.disqualified_count > 0
-      ? `${trace.disqualified_count} of ${trace.catalog_total} materials disqualified before TOPSIS. Representative rejections: ${dqPreview}.`
-      : `All ${trace.catalog_total} catalog materials satisfied active hard constraints.`;
+      ? `${trace.disqualified_count} of ${trace.catalog_total} materials disqualified before ranking. Notable rejections: ${dqPreview}.`
+      : `All ${trace.catalog_total} catalog materials passed active hard constraints.`;
 
   const sTop = input.category_leaders.stress_limit[0];
   const aTop = input.category_leaders.stiffness_to_weight[0];
   const tTop = input.category_leaders.thermal_limit[0];
   const categoryInsight =
     sTop && aTop && tTop
-      ? `Independent single-axis extremes: ${sTop.material_name} leads Yield (${sTop.metric_display}), ${aTop.material_name} leads pure Ashby (${aTop.metric_display}), and ${tTop.material_name} leads Thermal Limit (${tTop.metric_display}).`
-      : "Single-property leaders reflect isolated extremes rather than weighted multi-criteria balance.";
+      ? `Single-axis leaders: ${sTop.material_name} leads Yield (${sTop.metric_display}), ${aTop.material_name} leads active Ashby (${aTop.metric_display}), and ${tTop.material_name} leads Thermal Limit (${tTop.metric_display}).`
+      : "Single-property leaders reflect isolated extremes rather than balanced TOPSIS ranking.";
 
   return {
     headline,
@@ -564,21 +740,27 @@ function deterministicExplainTradeoffs(
     pitfall_warnings:
       pitfallWarnings.length > 0
         ? pitfallWarnings
-        : ["Verify supplier lot certificates prior to qualification."],
+        : ["Verify supplier material certification prior to build."],
     validation_checklist: validationChecklist,
     disqualification_note: disqualificationNote,
     category_insight: categoryInsight,
     source: "deterministic-fallback",
+    ai_status: aiStatus,
+    ...(parseError ? { parse_error: parseError } : {}),
   };
 }
 
 // ==================== EXPRESS ROUTES ====================
 
 app.get("/api/health", (_req, res) => {
+  const aiConfigured = GEMINI_API_KEY.length > 0;
   res.json({
     ok: true,
-    aiConfigured: GEMINI_API_KEY.length > 0,
-    model: GEMINI_API_KEY.length > 0 ? GEMINI_MODEL : "deterministic-fallback",
+    aiConfigured,
+    model: aiConfigured ? activeGeminiModel : "deterministic-fallback",
+    statusLabel: aiConfigured
+      ? `Engine: Live Gemini (${activeGeminiModel})`
+      : "Engine: Offline Deterministic",
     engineVersion: "2.0.0",
   });
 });
@@ -595,35 +777,32 @@ app.post("/api/parse-mission", async (req, res) => {
 
   const input = parsed.data;
   if (!GEMINI_API_KEY) {
-    res.json(deterministicParseMission(input));
+    res.json(deterministicParseMission(input, "offline"));
     return;
   }
 
   try {
-    const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
     const systemInstruction = [
-      "You are a senior aerospace & mechanical materials engineer translating ANY plain-English component/material query into a strict deterministic PredictionRequest.",
-      `Allowed profile_id values: ${PROFILE_IDS.join(", ")}. Use a preset only if the query clearly targets that UAV subsystem; otherwise set profile_id="custom" and specify a safe structured Ashby formula using custom_numerator, custom_numerator_exp, custom_denominator, custom_denominator_exp (or an ashby_preset_id).`,
-      `Allowed numeric properties for Ashby formulas: ${NUMERIC_PROPERTY_KEYS.join(", ")}.`,
+      "You are a senior aerospace, electrical, and mechanical materials engineer translating ANY plain-English engineering query into a strict deterministic PredictionRequest over a 48-material catalog (Composites, Metals including Copper C11000/C10100 & Al 1350 & Brass C26000, Polymers including PTFE/Silicone/XLPE/PEEK, Cores, and Alumina Ceramic).",
+      `Allowed profile_id values: ${PROFILE_IDS.join(", ")}. Pick a UAV preset ONLY if the user clearly targets that UAV subsystem; otherwise set profile_id="custom" and choose an appropriate ashby_preset_id OR custom_numerator/custom_denominator.`,
+      `Allowed numeric properties: ${NUMERIC_PROPERTY_KEYS.join(", ")}.`,
       `Allowed ashby_preset_id values: ${ASHBY_PRESET_IDS.join(", ")}.`,
-      "Set optional numeric constraint bounds to null when not implied; set realistic SI/INR numbers when requested (e.g., >=250°C -> min_service_temp_c=250).",
-      "If RF transparency, GPS/GNSS safety, or electrical insulation is implied, set require_non_conductive=true.",
-      "Weights (weight_ashby, weight_cost, weight_thermal, weight_machinability, weight_strength) must be non-negative and sum to 1.0.",
+      "DOMAIN-SPECIFIC RULES:",
+      "1. Electrical wire / charging cable / high-wattage power conductor / busbar (e.g. 'wire for 230W charging cable'): set profile_id='custom', ashby_preset_id='electrical_conductor' (or 'specific_conductivity' if airborne/lightweight is emphasized), min_electrical_conductivity_ms_m=10 (so CFRP at 0.03 MS/m and polymers at 0 MS/m are disqualified!), min_service_temp_c=90, weight_ashby=0.60, weight_cost=0.20, weight_thermal=0.10, weight_machinability=0.10.",
+      "2. Cable jacket / wire insulation / dielectric sheath: set profile_id='custom', require_non_conductive=true, min_ductility_pct=40, min_service_temp_c=90, ashby_preset_id='thermal_lightweight'.",
+      "3. Heatsink / thermal dissipation / cold plate / ESC cooling: set profile_id='custom', ashby_preset_id='thermal_dissipation' (k / rho), min_thermal_conductivity_w_mk=80, min_service_temp_c=100, weight_ashby=0.55.",
+      "4. Out-of-scope guardrail: If the query requires properties NOT in this catalog (e.g. optical lenses/refractive index, magnetic/ferromagnetic permeability, strong acid/corrosive chemical tanks, acoustic absorption, biomedical implants, nuclear shielding), populate domain_warning with a crisp 1-2 sentence explanation; otherwise set domain_warning=null.",
+      "5. Set optional numeric constraints to null when not implied; ensure the 5 weights are non-negative and sum to 1.0.",
     ].join("\n");
 
-    const response = await ai.models.generateContent({
-      model: GEMINI_MODEL,
+    const { text: rawText, modelUsed } = await generateGeminiJson({
       contents: JSON.stringify(input),
-      config: {
-        systemInstruction,
-        responseMimeType: "application/json",
-        responseJsonSchema: GEMINI_PARSE_MISSION_JSON_SCHEMA,
-        temperature: 0.1,
-      },
+      systemInstruction,
+      responseJsonSchema: GEMINI_PARSE_MISSION_JSON_SCHEMA,
+      temperature: 0.1,
     });
 
-    if (!response.text) throw new Error("Empty Gemini response");
-    const flat = GeminiFlatMissionSchema.parse(JSON.parse(response.text));
+    const flat = GeminiFlatMissionSchema.parse(JSON.parse(rawText));
 
     let ashbyFormula: AshbyFormula;
     if (flat.ashby_preset_id) {
@@ -663,6 +842,12 @@ app.post("/api/parse-mission", async (req, res) => {
       hardConstraints.max_density_g_cm3 = flat.max_density_g_cm3;
     if (flat.min_machinability_1_to_5 !== null)
       hardConstraints.min_machinability_1_to_5 = flat.min_machinability_1_to_5;
+    if (flat.min_electrical_conductivity_ms_m !== null)
+      hardConstraints.min_electrical_conductivity_ms_m =
+        flat.min_electrical_conductivity_ms_m;
+    if (flat.min_thermal_conductivity_w_mk !== null)
+      hardConstraints.min_thermal_conductivity_w_mk =
+        flat.min_thermal_conductivity_w_mk;
     if (flat.required_processes && flat.required_processes.length > 0)
       hardConstraints.required_processes = flat.required_processes;
 
@@ -687,17 +872,21 @@ app.post("/api/parse-mission", async (req, res) => {
       );
     }
 
+    const domainWarning =
+      flat.domain_warning ?? detectOutOfScopeDomain(input.brief);
+
     res.json({
       prediction_request: validated.data,
       reasoning: flat.reasoning,
+      domain_warning: domainWarning,
       source: "gemini",
+      ai_status: "live" as AiStatus,
+      model_used: modelUsed,
     });
   } catch (err) {
-    console.warn(
-      "[/api/parse-mission] Falling back to deterministic parser:",
-      err instanceof Error ? err.message : String(err)
-    );
-    res.json(deterministicParseMission(input));
+    const cleanError = formatGeminiError(err);
+    console.warn("[/api/parse-mission] Gemini error:", cleanError);
+    res.json(deterministicParseMission(input, "fallback_error", cleanError));
   }
 });
 
@@ -712,50 +901,48 @@ app.post("/api/explain-tradeoffs", async (req, res) => {
   }
 
   const input = parsed.data;
-  if (!GEMINI_API_KEY || input.overall_top3.length === 0) {
-    res.json(deterministicExplainTradeoffs(input));
+  if (!GEMINI_API_KEY) {
+    res.json(deterministicExplainTradeoffs(input, "offline"));
+    return;
+  }
+  if (input.overall_top3.length === 0) {
+    res.json(deterministicExplainTradeoffs(input, "offline"));
     return;
   }
 
   try {
-    const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
     const systemInstruction = [
-      "You are an aerospace materials engineering reviewer writing a concise, strictly grounded trade-off briefing from deterministic engine JSON.",
-      "ABSOLUTE RULE: NEVER invent, alter, round inaccurately, or extrapolate ANY numeric value, unit, price, temperature, or property. Cite ONLY exact numbers and known_pitfalls present in the input JSON.",
+      "You are an aerospace, electrical, and mechanical materials engineering reviewer writing a concise, strictly grounded trade-off briefing from deterministic engine JSON.",
+      "ABSOLUTE RULE: NEVER invent, alter, round inaccurately, or extrapolate ANY numeric value, unit, price, conductivity, temperature, or property. Cite ONLY exact numbers and known_pitfalls present in the input JSON.",
       "Produce: headline, winner_verdict, runner_up_comparison, pitfall_warnings (quoting real pitfalls from top 3), validation_checklist (exactly 3 concise physical/shop checks grounded in the winner's specs & pitfalls), disqualification_note, and category_insight.",
       "Tone: calm, authoritative engineering editorial prose. Zero marketing hype.",
     ].join("\n");
 
-    const response = await ai.models.generateContent({
-      model: GEMINI_MODEL,
+    const { text: rawText, modelUsed } = await generateGeminiJson({
       contents: JSON.stringify(input),
-      config: {
-        systemInstruction,
-        responseMimeType: "application/json",
-        responseJsonSchema: GEMINI_EXPLAIN_JSON_SCHEMA,
-        temperature: 0.15,
-      },
+      systemInstruction,
+      responseJsonSchema: GEMINI_EXPLAIN_JSON_SCHEMA,
+      temperature: 0.15,
     });
 
-    if (!response.text) throw new Error("Empty Gemini response");
     const validated = ExplainTradeoffsOutputSchema.parse(
-      JSON.parse(response.text)
+      JSON.parse(rawText)
     );
     res.json({
       ...validated,
       source: "gemini",
+      ai_status: "live" as AiStatus,
+      model_used: modelUsed,
     });
   } catch (err) {
-    console.warn(
-      "[/api/explain-tradeoffs] Falling back to deterministic briefing:",
-      err instanceof Error ? err.message : String(err)
-    );
-    res.json(deterministicExplainTradeoffs(input));
+    const cleanError = formatGeminiError(err);
+    console.warn("[/api/explain-tradeoffs] Gemini error:", cleanError);
+    res.json(deterministicExplainTradeoffs(input, "fallback_error", cleanError));
   }
 });
 
 app.listen(PORT, () => {
   console.log(
-    `[AeroMat API v2.0] http://localhost:${PORT} (AI: ${GEMINI_API_KEY ? GEMINI_MODEL : "deterministic-fallback"})`
+    `[AeroMat API v2.0] http://localhost:${PORT} (AI: ${GEMINI_API_KEY ? activeGeminiModel : "deterministic-fallback"})`
   );
 });

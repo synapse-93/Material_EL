@@ -5,6 +5,7 @@ export const MATERIAL_CATEGORIES = [
   "Metals",
   "Polymers",
   "Cores",
+  "Ceramics",
 ] as const;
 
 export type MaterialCategory = (typeof MATERIAL_CATEGORIES)[number];
@@ -29,6 +30,8 @@ export const NUMERIC_PROPERTY_KEYS = [
   "fracture_toughness_mpa_m05",
   "max_service_temp_c",
   "melting_or_tg_c",
+  "electrical_conductivity_ms_m",
+  "thermal_conductivity_w_mk",
   "cost_inr_per_kg",
   "machinability_1_to_5",
 ] as const;
@@ -54,6 +57,16 @@ export const PROPERTY_METADATA: Record<
     unit: "°C",
   },
   melting_or_tg_c: { symbol: "T_m/g", label: "Melting / Tg", unit: "°C" },
+  electrical_conductivity_ms_m: {
+    symbol: "σ_e",
+    label: "Electrical Conductivity",
+    unit: "MS/m",
+  },
+  thermal_conductivity_w_mk: {
+    symbol: "k",
+    label: "Thermal Conductivity",
+    unit: "W/m·K",
+  },
   cost_inr_per_kg: { symbol: "C", label: "Unit Cost", unit: "₹/kg" },
   machinability_1_to_5: {
     symbol: "M_r",
@@ -70,6 +83,9 @@ export const ASHBY_PRESET_IDS = [
   "thermal_lightweight",
   "cost_stiffness",
   "cost_strength",
+  "electrical_conductor",
+  "specific_conductivity",
+  "thermal_dissipation",
 ] as const;
 
 export type AshbyPresetId = (typeof ASHBY_PRESET_IDS)[number];
@@ -88,6 +104,8 @@ export const MaterialRecordSchema = z.object({
   max_service_temp_c: z.number().positive(),
   melting_or_tg_c: z.number().positive(),
   is_electrically_conductive: z.boolean(),
+  electrical_conductivity_ms_m: z.number().min(0),
+  thermal_conductivity_w_mk: z.number().positive(),
   cost_inr_per_kg: z.number().positive(),
   processes: z.array(z.string().min(1)).min(1),
   machinability_1_to_5: z.number().min(1).max(5),
@@ -182,6 +200,8 @@ export const HardConstraintsSchema = z
     min_fracture_toughness_mpa_m05: z.number().min(0).optional(),
     max_density_g_cm3: z.number().positive().optional(),
     min_machinability_1_to_5: z.number().min(1).max(5).optional(),
+    min_electrical_conductivity_ms_m: z.number().min(0).optional(),
+    min_thermal_conductivity_w_mk: z.number().min(0).optional(),
     require_non_conductive: z.boolean().optional(),
     required_processes: z.array(z.string().min(1)).optional(),
     allowed_categories: z.array(z.enum(MATERIAL_CATEGORIES)).optional(),

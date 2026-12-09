@@ -45,7 +45,13 @@ interface ControlRailProps {
   onQueryTextChange: (value: string) => void;
   onAnalyzeQuery: () => void;
   isAnalyzing: boolean;
-  parseNote: { reasoning: string; source: string } | null;
+  parseNote: {
+    reasoning: string;
+    source: string;
+    ai_status?: "live" | "fallback_error" | "offline";
+    parse_error?: string;
+    model_used?: string;
+  } | null;
   onResetProfile: () => void;
 }
 
@@ -111,7 +117,7 @@ export function ControlRail({
   return (
     <aside className="flex flex-col border-b border-[#E4E4E7] bg-[#FAFAFA] lg:sticky lg:top-0 lg:h-screen lg:w-[300px] lg:shrink-0 lg:border-r lg:border-b-0">
       {/* Scrollable Rail Inner */}
-      <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
+      <div className="flex-1 space-y-5 overflow-x-hidden overflow-y-auto px-5 py-5">
         {/* Brand Header */}
         <div className="flex items-start justify-between">
           <div>
@@ -184,11 +190,23 @@ export function ControlRail({
             {!isAnalyzing && <ArrowRight className="h-3.5 w-3.5" />}
           </button>
           {parseNote && (
-            <div className="rounded-[4px] border border-[#E4E4E7] bg-white px-2.5 py-2 text-[11px] leading-[1.45] text-[#52525B]">
-              <div className="font-mono-num mb-0.5 text-[9.5px] tracking-[0.05em] text-[#71717A] uppercase">
-                Parsed · {parseNote.source === "gemini" ? "Gemini" : "Deterministic"}
+            <div className="space-y-1.5 rounded-[4px] border border-[#E4E4E7] bg-white px-2.5 py-2 text-[11px] leading-[1.45] text-[#52525B]">
+              <div className="font-mono-num flex items-center justify-between text-[9.5px] tracking-[0.05em] uppercase">
+                <span className="font-semibold text-[#0A0A0A]">
+                  {parseNote.ai_status === "live"
+                    ? `Live Gemini${parseNote.model_used ? ` · ${parseNote.model_used}` : ""}`
+                    : parseNote.ai_status === "fallback_error"
+                      ? "Fallback · Gemini Error"
+                      : "Parsed · Offline Deterministic"}
+                </span>
               </div>
-              {parseNote.reasoning}
+              <p>{parseNote.reasoning}</p>
+              {parseNote.parse_error && (
+                <div className="font-mono-num border-t border-[#E4E4E7] pt-1.5 text-[10px] leading-[1.4] text-[#0A0A0A]">
+                  <span className="font-semibold">API Error: </span>
+                  {parseNote.parse_error}
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -264,89 +282,94 @@ export function ControlRail({
               </span>
             </div>
 
-            <div className="grid grid-cols-[1fr_58px] gap-1.5">
-              <select
-                value={resolvedExpr.numerator}
-                onChange={(e) =>
-                  onFormulaChange({
-                    ...resolvedExpr,
-                    numerator: e.target.value as NumericPropertyKey,
-                    label: "Custom Structured Objective",
-                  })
-                }
-                className="rounded-[4px] border border-[#E4E4E7] bg-white px-2 py-1.5 text-[11.5px] text-[#0A0A0A] focus:border-[#0A0A0A] focus:outline-none"
-              >
-                {NUMERIC_PROPERTY_KEYS.map((k) => (
-                  <option key={k} value={k}>
-                    Num: {PROPERTY_METADATA[k].label} ({PROPERTY_METADATA[k].symbol})
-                  </option>
-                ))}
-              </select>
-              <input
-                type="number"
-                step="0.1"
-                min={-3}
-                max={3}
-                value={Number(resolvedExpr.numerator_exp.toFixed(2))}
-                onChange={(e) => {
-                  const exp = Number(e.target.value);
-                  if (!Number.isNaN(exp) && exp !== 0) {
+            <div className="space-y-1.5">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <select
+                  value={resolvedExpr.numerator}
+                  onChange={(e) =>
                     onFormulaChange({
                       ...resolvedExpr,
-                      numerator_exp: exp,
+                      numerator: e.target.value as NumericPropertyKey,
                       label: "Custom Structured Objective",
-                    });
+                    })
                   }
-                }}
-                title="Numerator exponent"
-                className="font-mono-num rounded-[4px] border border-[#E4E4E7] bg-white px-2 py-1.5 text-[11.5px] text-[#0A0A0A] focus:border-[#0A0A0A] focus:outline-none"
-              />
+                  className="min-w-0 flex-1 truncate rounded-[4px] border border-[#E4E4E7] bg-white px-2 py-1.5 text-[11.5px] text-[#0A0A0A] focus:border-[#0A0A0A] focus:outline-none"
+                >
+                  {NUMERIC_PROPERTY_KEYS.map((k) => (
+                    <option key={k} value={k}>
+                      Num: {PROPERTY_METADATA[k].label} ({PROPERTY_METADATA[k].symbol})
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  step="0.1"
+                  min={-3}
+                  max={3}
+                  value={Number(resolvedExpr.numerator_exp.toFixed(2))}
+                  onChange={(e) => {
+                    const exp = Number(e.target.value);
+                    if (!Number.isNaN(exp) && exp !== 0) {
+                      onFormulaChange({
+                        ...resolvedExpr,
+                        numerator_exp: exp,
+                        label: "Custom Structured Objective",
+                      });
+                    }
+                  }}
+                  title="Numerator exponent"
+                  className="font-mono-num w-12 shrink-0 rounded-[4px] border border-[#E4E4E7] bg-white px-1.5 py-1.5 text-center text-[11.5px] text-[#0A0A0A] focus:border-[#0A0A0A] focus:outline-none"
+                />
+              </div>
 
-              <select
-                value={resolvedExpr.denominator ?? "none"}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  onFormulaChange({
-                    ...resolvedExpr,
-                    denominator:
-                      val === "none" ? null : (val as NumericPropertyKey),
-                    denominator_exp: val === "none" ? 0 : resolvedExpr.denominator_exp || 1,
-                    label: "Custom Structured Objective",
-                  });
-                }}
-                className="rounded-[4px] border border-[#E4E4E7] bg-white px-2 py-1.5 text-[11.5px] text-[#0A0A0A] focus:border-[#0A0A0A] focus:outline-none"
-              >
-                <option value="none">Den: None (1)</option>
-                {NUMERIC_PROPERTY_KEYS.map((k) => (
-                  <option key={k} value={k}>
-                    Den: {PROPERTY_METADATA[k].label} ({PROPERTY_METADATA[k].symbol})
-                  </option>
-                ))}
-              </select>
-              <input
-                type="number"
-                step="0.1"
-                min={0}
-                max={3}
-                disabled={!resolvedExpr.denominator}
-                value={
-                  resolvedExpr.denominator
-                    ? Number(resolvedExpr.denominator_exp.toFixed(2))
-                    : 0
-                }
-                onChange={(e) => {
-                  const exp = Number(e.target.value);
-                  if (!Number.isNaN(exp) && exp >= 0) {
+              <div className="flex min-w-0 items-center gap-1.5">
+                <select
+                  value={resolvedExpr.denominator ?? "none"}
+                  onChange={(e) => {
+                    const val = e.target.value;
                     onFormulaChange({
                       ...resolvedExpr,
-                      denominator_exp: exp,
+                      denominator:
+                        val === "none" ? null : (val as NumericPropertyKey),
+                      denominator_exp:
+                        val === "none" ? 0 : resolvedExpr.denominator_exp || 1,
                       label: "Custom Structured Objective",
                     });
+                  }}
+                  className="min-w-0 flex-1 truncate rounded-[4px] border border-[#E4E4E7] bg-white px-2 py-1.5 text-[11.5px] text-[#0A0A0A] focus:border-[#0A0A0A] focus:outline-none"
+                >
+                  <option value="none">Den: None (1)</option>
+                  {NUMERIC_PROPERTY_KEYS.map((k) => (
+                    <option key={k} value={k}>
+                      Den: {PROPERTY_METADATA[k].label} ({PROPERTY_METADATA[k].symbol})
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  step="0.1"
+                  min={0}
+                  max={3}
+                  disabled={!resolvedExpr.denominator}
+                  value={
+                    resolvedExpr.denominator
+                      ? Number(resolvedExpr.denominator_exp.toFixed(2))
+                      : 0
                   }
-                }}
-                title="Denominator exponent"
-                className="font-mono-num rounded-[4px] border border-[#E4E4E7] bg-white px-2 py-1.5 text-[11.5px] text-[#0A0A0A] disabled:bg-[#F4F4F5] disabled:text-[#A1A1AA] focus:border-[#0A0A0A] focus:outline-none"
-              />
+                  onChange={(e) => {
+                    const exp = Number(e.target.value);
+                    if (!Number.isNaN(exp) && exp >= 0) {
+                      onFormulaChange({
+                        ...resolvedExpr,
+                        denominator_exp: exp,
+                        label: "Custom Structured Objective",
+                      });
+                    }
+                  }}
+                  title="Denominator exponent"
+                  className="font-mono-num w-12 shrink-0 rounded-[4px] border border-[#E4E4E7] bg-white px-1.5 py-1.5 text-center text-[11.5px] text-[#0A0A0A] disabled:bg-[#F4F4F5] disabled:text-[#A1A1AA] focus:border-[#0A0A0A] focus:outline-none"
+                />
+              </div>
             </div>
           </section>
         )}
@@ -464,6 +487,28 @@ export function ControlRail({
                     placeholder="Any"
                     step="0.5"
                     onChange={(v) => updateNum("min_ductility_pct", v)}
+                  />
+                  <ConstraintInput
+                    label="Min Elec Cond (MS/m)"
+                    value={
+                      request.hard_constraints.min_electrical_conductivity_ms_m
+                    }
+                    placeholder="Any"
+                    step="1"
+                    onChange={(v) =>
+                      updateNum("min_electrical_conductivity_ms_m", v)
+                    }
+                  />
+                  <ConstraintInput
+                    label="Min Therm k (W/m·K)"
+                    value={
+                      request.hard_constraints.min_thermal_conductivity_w_mk
+                    }
+                    placeholder="Any"
+                    step="5"
+                    onChange={(v) =>
+                      updateNum("min_thermal_conductivity_w_mk", v)
+                    }
                   />
                 </div>
               )}

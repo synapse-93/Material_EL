@@ -29,6 +29,7 @@ interface RawComponentPreset {
     require_non_conductive?: boolean;
     min_yield_strength_mpa?: number;
     min_youngs_modulus_gpa?: number;
+    min_ductility_pct?: number;
     min_fracture_toughness_mpa_m05?: number;
     min_service_temp_c?: number;
   };
@@ -63,6 +64,9 @@ export const COMPONENT_PRESETS: PresetDescriptor[] = RAW_PRESETS.map((p) => {
   if (p.default_hard_constraints.min_youngs_modulus_gpa !== undefined) {
     hc.min_youngs_modulus_gpa =
       p.default_hard_constraints.min_youngs_modulus_gpa;
+  }
+  if (p.default_hard_constraints.min_ductility_pct !== undefined) {
+    hc.min_ductility_pct = p.default_hard_constraints.min_ductility_pct;
   }
   if (p.default_hard_constraints.min_fracture_toughness_mpa_m05 !== undefined) {
     hc.min_fracture_toughness_mpa_m05 =

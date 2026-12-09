@@ -120,6 +120,42 @@ function evaluateSingleMaterial(
   }
 
   if (
+    constraints.min_electrical_conductivity_ms_m !== undefined &&
+    material.electrical_conductivity_ms_m <
+      constraints.min_electrical_conductivity_ms_m
+  ) {
+    const delta = Number(
+      (
+        constraints.min_electrical_conductivity_ms_m -
+        material.electrical_conductivity_ms_m
+      ).toFixed(2)
+    );
+    failures.push({
+      rule: "min_electrical_conductivity_ms_m",
+      tag: "CONDUCTIVITY",
+      detail: `Electrical conductivity ${material.electrical_conductivity_ms_m} MS/m < required ${constraints.min_electrical_conductivity_ms_m} MS/m (−${delta} MS/m deficit).`,
+    });
+  }
+
+  if (
+    constraints.min_thermal_conductivity_w_mk !== undefined &&
+    material.thermal_conductivity_w_mk <
+      constraints.min_thermal_conductivity_w_mk
+  ) {
+    const delta = Number(
+      (
+        constraints.min_thermal_conductivity_w_mk -
+        material.thermal_conductivity_w_mk
+      ).toFixed(1)
+    );
+    failures.push({
+      rule: "min_thermal_conductivity_w_mk",
+      tag: "THERMAL COND.",
+      detail: `Thermal conductivity ${material.thermal_conductivity_w_mk} W/m·K < required ${constraints.min_thermal_conductivity_w_mk} W/m·K (−${delta} W/m·K deficit).`,
+    });
+  }
+
+  if (
     constraints.required_processes !== undefined &&
     constraints.required_processes.length > 0
   ) {
@@ -164,6 +200,8 @@ const RULE_LABELS: Record<keyof HardConstraints, string> = {
   min_fracture_toughness_mpa_m05: "Min Toughness (MPa·m^0.5)",
   max_density_g_cm3: "Max Density (g/cm³)",
   min_machinability_1_to_5: "Min Machinability (/5)",
+  min_electrical_conductivity_ms_m: "Min Elec Conductivity (MS/m)",
+  min_thermal_conductivity_w_mk: "Min Thermal Cond. (W/m·K)",
   required_processes: "Process Filter",
   allowed_categories: "Allowed Families",
 };
@@ -257,6 +295,26 @@ function buildRelaxationSuggestions(
         ).length;
         suggestedPatch = { max_density_g_cm3: cap };
         actionDescription = `Raise Max Density limit to ${cap} g/cm³ to unlock ${unlocked} candidate${unlocked === 1 ? "" : "s"}.`;
+      } else if (key === "min_electrical_conductivity_ms_m") {
+        const sortedEc = [...newlyPassing]
+          .map((m) => m.electrical_conductivity_ms_m)
+          .sort((a, b) => b - a);
+        const floor = Number(sortedEc[targetIdx].toFixed(2));
+        const unlocked = newlyPassing.filter(
+          (m) => m.electrical_conductivity_ms_m >= floor
+        ).length;
+        suggestedPatch = { min_electrical_conductivity_ms_m: floor };
+        actionDescription = `Lower Min Electrical Conductivity to ${floor} MS/m to unlock ${unlocked} candidate${unlocked === 1 ? "" : "s"}.`;
+      } else if (key === "min_thermal_conductivity_w_mk") {
+        const sortedTc = [...newlyPassing]
+          .map((m) => m.thermal_conductivity_w_mk)
+          .sort((a, b) => b - a);
+        const floor = Number(sortedTc[targetIdx].toFixed(1));
+        const unlocked = newlyPassing.filter(
+          (m) => m.thermal_conductivity_w_mk >= floor
+        ).length;
+        suggestedPatch = { min_thermal_conductivity_w_mk: floor };
+        actionDescription = `Lower Min Thermal Conductivity to ${floor} W/m·K to unlock ${unlocked} candidate${unlocked === 1 ? "" : "s"}.`;
       }
     }
 
@@ -349,6 +407,14 @@ export function summarizeActiveConstraints(
   }
   if (constraints.min_machinability_1_to_5 !== undefined) {
     items.push(`Machinability ≥ ${constraints.min_machinability_1_to_5}/5`);
+  }
+  if (constraints.min_electrical_conductivity_ms_m !== undefined) {
+    items.push(
+      `Elec Cond ≥ ${constraints.min_electrical_conductivity_ms_m} MS/m`
+    );
+  }
+  if (constraints.min_thermal_conductivity_w_mk !== undefined) {
+    items.push(`Thermal Cond ≥ ${constraints.min_thermal_conductivity_w_mk} W/m·K`);
   }
   if (
     constraints.required_processes &&

@@ -4,6 +4,7 @@ import type { AuditTrace } from "../engine";
 interface StatusStripProps {
   trace: AuditTrace;
   aiConfigured: boolean;
+  aiModel: string | null;
   compareCount: number;
   onOpenDisqualified: () => void;
   onOpenCompare: () => void;
@@ -13,6 +14,7 @@ interface StatusStripProps {
 export function StatusStrip({
   trace,
   aiConfigured,
+  aiModel,
   compareCount,
   onOpenDisqualified,
   onOpenCompare,
@@ -54,13 +56,15 @@ export function StatusStrip({
       {/* Row 2: Engine Mode Pill + Secondary Drawer Triggers */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono-num inline-flex items-center gap-1.5 rounded-[4px] border border-[#E4E4E7] bg-[#F7F7F8] px-2.5 py-1 text-[11px] text-[#52525B]">
+          <span className="font-mono-num inline-flex items-center gap-1.5 rounded-[4px] border border-[#E4E4E7] bg-[#F7F7F8] px-2.5 py-1 text-[11px] text-[#0A0A0A]">
             <span
               className={`h-1.5 w-1.5 rounded-full ${
-                aiConfigured ? "bg-[#0A0A0A]" : "bg-[#71717A]"
+                aiConfigured ? "bg-[#0A0A0A]" : "bg-[#A1A1AA]"
               }`}
             />
-            Engine: {aiConfigured ? "AI-Assisted" : "Offline Deterministic"}
+            {aiConfigured
+              ? `Engine: Live Gemini (${aiModel || "gemini-2.5-flash"})`
+              : "Engine: Offline Deterministic"}
           </span>
 
           <button

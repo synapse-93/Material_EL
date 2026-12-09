@@ -359,6 +359,20 @@ export function SlideOverDrawer({
                         direction="max"
                       />
                       <CompareMetricRow
+                        label="Elec Conductivity (σ_e)"
+                        rows={effectiveCompareRows}
+                        getValue={(r) => r.material.electrical_conductivity_ms_m}
+                        format={(v) => `${v} MS/m`}
+                        direction="max"
+                      />
+                      <CompareMetricRow
+                        label="Thermal Conductivity (k)"
+                        rows={effectiveCompareRows}
+                        getValue={(r) => r.material.thermal_conductivity_w_mk}
+                        format={(v) => `${v} W/m·K`}
+                        direction="max"
+                      />
+                      <CompareMetricRow
                         label="Machinability (1–5)"
                         rows={effectiveCompareRows}
                         getValue={(r) => r.material.machinability_1_to_5}
@@ -511,6 +525,14 @@ export function SlideOverDrawer({
                   [
                     "Melting Point / Tg",
                     `${inspectedMaterial.melting_or_tg_c} °C`,
+                  ],
+                  [
+                    "Electrical Conductivity (σ_e)",
+                    `${inspectedMaterial.electrical_conductivity_ms_m} MS/m`,
+                  ],
+                  [
+                    "Thermal Conductivity (k)",
+                    `${inspectedMaterial.thermal_conductivity_w_mk} W/m·K`,
                   ],
                   [
                     "Electrical / RF Behavior",

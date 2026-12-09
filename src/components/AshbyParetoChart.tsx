@@ -38,11 +38,19 @@ interface ScatterPoint {
   maxTemp: number;
   kic: number;
   elongation: number;
+  elecCond: number;
+  thermCond: number;
   machinability: number;
   conductive: boolean;
 }
 
-const FAMILIES: MaterialCategory[] = ["Composites", "Metals", "Polymers", "Cores"];
+const FAMILIES: MaterialCategory[] = [
+  "Composites",
+  "Metals",
+  "Polymers",
+  "Cores",
+  "Ceramics",
+];
 
 const FAMILY_STYLE: Record<
   MaterialCategory,
@@ -52,6 +60,7 @@ const FAMILY_STYLE: Record<
   Metals: { fill: "#52525B", shapeLabel: "■" },
   Polymers: { fill: "#71717A", shapeLabel: "▲" },
   Cores: { fill: "#A1A1AA", shapeLabel: "◆" },
+  Ceramics: { fill: "#3F3F46", shapeLabel: "✕" },
 };
 
 export function AshbyParetoChart({
@@ -77,6 +86,8 @@ export function AshbyParetoChart({
     maxTemp: r.material.max_service_temp_c,
     kic: r.material.fracture_toughness_mpa_m05,
     elongation: r.material.elongation_at_break_pct,
+    elecCond: r.material.electrical_conductivity_ms_m,
+    thermCond: r.material.thermal_conductivity_w_mk,
     machinability: r.material.machinability_1_to_5,
     conductive: r.material.is_electrically_conductive,
   });
@@ -86,6 +97,7 @@ export function AshbyParetoChart({
     Metals: [],
     Polymers: [],
     Cores: [],
+    Ceramics: [],
   };
 
   for (const r of ranked) {
@@ -325,6 +337,22 @@ export function AshbyParetoChart({
                               strokeWidth={1}
                             />
                           )}
+                          {p.category === "Ceramics" && (
+                            <g stroke={fill} strokeWidth={1.8}>
+                              <line
+                                x1={cx - size}
+                                y1={cy - size}
+                                x2={cx + size}
+                                y2={cy + size}
+                              />
+                              <line
+                                x1={cx + size}
+                                y1={cy - size}
+                                x2={cx - size}
+                                y2={cy + size}
+                              />
+                            </g>
+                          )}
                           {p.rank <= 3 && (
                             <text
                               x={cx + 10}
@@ -410,6 +438,11 @@ function MonochromeSpecTooltip({ active, payload, unit }: TooltipProps) {
         <span className="text-[#71717A]">K_Ic / Elong:</span>
         <span className="text-right text-[#0A0A0A]">
           {p.kic} MPa√m · {p.elongation}%
+        </span>
+
+        <span className="text-[#71717A]">σ_e / Thermal k:</span>
+        <span className="text-right text-[#0A0A0A]">
+          {p.elecCond} MS/m · {p.thermCond} W/m·K
         </span>
       </div>
     </div>

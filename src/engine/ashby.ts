@@ -60,6 +60,27 @@ export const ASHBY_PRESET_EXPRESSIONS: Record<
     denominator_exp: 1,
     label: "Strength per Unit Cost",
   },
+  electrical_conductor: {
+    numerator: "electrical_conductivity_ms_m",
+    numerator_exp: 1,
+    denominator: null,
+    denominator_exp: 0,
+    label: "Volumetric Electrical Conductivity",
+  },
+  specific_conductivity: {
+    numerator: "electrical_conductivity_ms_m",
+    numerator_exp: 1,
+    denominator: "density_g_cm3",
+    denominator_exp: 1,
+    label: "Specific Electrical Conductivity",
+  },
+  thermal_dissipation: {
+    numerator: "thermal_conductivity_w_mk",
+    numerator_exp: 1,
+    denominator: "density_g_cm3",
+    denominator_exp: 1,
+    label: "Specific Thermal Conductivity",
+  },
 };
 
 export function resolveAshbyExpression(
@@ -130,10 +151,18 @@ export function computeAshbyIndex(
   const expr = resolveAshbyExpression(formula);
   const numVal = material[expr.numerator];
 
-  if (!Number.isFinite(numVal) || numVal <= 0) {
+  if (!Number.isFinite(numVal) || numVal < 0) {
     throw new Error(
       `Invalid numerator value (${numVal}) for property "${expr.numerator}" on material "${material.id}".`
     );
+  }
+  if (numVal === 0) {
+    if (expr.numerator_exp <= 0) {
+      throw new Error(
+        `Zero numerator with non-positive exponent (${expr.numerator_exp}) on material "${material.id}".`
+      );
+    }
+    return 0;
   }
 
   const numeratorTerm = Math.pow(numVal, expr.numerator_exp);

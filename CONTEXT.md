@@ -3,34 +3,31 @@
 > Keep strictly under **120 lines**. Update at the end of every phase or session.
 
 ## Current Phase
-- **Phase 2: General-Purpose Prediction Engine v2.0 + Monochrome Stitch Editorial UI — COMPLETE**
+- **Phase 3: Live Gemini Fix, 48-Material Electrical/Thermal Catalog & General-Purpose Parser — COMPLETE**
 
 ## Completed
-- **General-Purpose Deterministic Engine (`src/engine/`, v2.0.0)**:
-  - `schema.ts`: Strict Zod runtime validation for `MaterialRecord`, `PredictionRequest` (5 UAV presets + `"custom"` safe structured Ashby expressions without `eval()`), `HardConstraints`, auto-normalizing `PriorityWeights`, and structured validation errors.
-  - `filter.ts`: Hard-constraint gate with structured rejection tags (`CONDUCTIVITY / RF`, `COST`, `THERMAL`, `STRENGTH`, etc.), exact numeric deficits/overages, and zero-survivor single-constraint `relaxation_suggestions[]` targeting ≥3 unlocked candidates.
-  - `ashby.ts`: Safe physics index evaluator (`numerator^exp / denominator^exp`) with divide-by-zero guards, custom `unit` override support, and exact formula/unit formatting.
-  - `topsis.ts`: Vector-normalized TOPSIS hardened for `passing.length === 1` (`C_i = 1.0`), zero-variance columns (skipped without division by zero), all-zero weights fallback, and `[0, 1]` clamping.
-  - `pareto.ts`: 2D non-dominated frontier (`min cost_inr_per_kg`, `max ashby_index`) sorted ascending by cost.
-  - `orchestrator.ts`: Single pure entry point `runMaterialPrediction(request, catalog)` returning versioned `PredictionResult` + deterministic FNV-1a `audit_trace`.
-- **Grounded AI Express Backend (`server/index.ts`)**:
-  - `POST /api/parse-mission` maps ANY plain-English engineering query to preset or `custom` `PredictionRequest`, validated against `schema.ts`, with deterministic offline fallback.
-  - `POST /api/explain-tradeoffs` accepts deterministic `PredictionResult` JSON only; outputs grounded narrative + 3-point validation checklist + offline fallback.
-- **Monochrome Apple-Inspired Editorial UI (from Stitch `projects/11389570099841048899`)**:
-  - Pure `#FFFFFF` canvas, `#FAFAFA` 300px sticky `ControlRail` (`Simple | Technical`, NL query, 5 presets + `Custom Material Query`, formula builder, collapsible Hard Constraints, 4-slider `Σ = 1.00` weights).
-  - `StatusStrip`, `RankedShortlistTable` (editorial list with monochrome `C_i` bars + zero-survivor `"Relax Constraints"` banner), monochrome `AshbyParetoChart` (`Linear X | Log X`), 2-column `GroundedBriefing`, and `SlideOverDrawer` (`Disqualified`, `Compare (up to 3)`, `Category Leaders`, `Datasheet Inspect`).
+- **Root-Cause Fix for Silent Gemini Fallback (`server/index.ts`)**:
+  - Diagnosed exact API error: `404 NOT_FOUND` (`models/gemini-2.5-flash is no longer available to new users; use models/gemini-3.5-flash-lite`).
+  - Defaulted live model to `gemini-3.5-flash-lite` with automatic 404 recovery if `.env` specifies a deprecated model (`activeGeminiModel` updates dynamically for `/api/health` and the UI pill).
+  - Never swallows Gemini errors: both `/api/parse-mission` and `/api/explain-tradeoffs` return `ai_status: "live" | "fallback_error" | "offline"`, `model_used`, and `parse_error` (surfaced in `ControlRail` under `Analyze ->`).
+- **Expanded 48-Material Verified Catalog (`src/data/materials.json`) & Engine (`src/engine/`)**:
+  - Added verified `electrical_conductivity_ms_m` (MS/m) and `thermal_conductivity_w_mk` (W/m·K) to all 40 existing materials plus 8 new materials: `Copper C11000 (ETP)`, `Copper C10100 (OFHC)`, `Aluminum 1350-H19 (EC Grade)`, `Brass C26000`, `PTFE (Teflon)`, `Silicone Rubber (VMQ)`, `XLPE`, and `Alumina Ceramic (Al2O3 96%)` (`Ceramics` family).
+  - Exposed `electrical_conductivity_ms_m` & `thermal_conductivity_w_mk` in `schema.ts`, `ashby.ts` (including `electrical_conductor`, `specific_conductivity`, `thermal_dissipation` presets; safe zero-numerator handling), `filter.ts` (`min_electrical_conductivity_ms_m`, `min_thermal_conductivity_w_mk`), `ControlRail.tsx` Technical mode, `AshbyParetoChart.tsx` (`Ceramics ✕` + tooltip), and `SlideOverDrawer.tsx`.
+  - Added `min_ductility_pct: 1.0` to structural UAV presets (`components.json`) so brittle 0.1%-elongation monolithic ceramics don't rank over CFRP/G10 on UAV airframes.
+- **Smarter Parser + Out-of-Scope Domain Guardrail**:
+  - Updated Gemini system prompt and deterministic fallback for electrical conductors (`σ_e`, `≥ 10 MS/m`), cable jackets (`require_non_conductive` + ductility/thermal), and heatsinks (`k / ρ`, `≥ 80 W/m·K`).
+  - Returns `domain_warning` for out-of-scope physics (optical glass, magnetic cores, acid tanks, biomedical/nuclear) rendered as a monochrome warning banner above the shortlist.
 - **Verification**:
-  - `npm run test:engine` passed all 7 test cases (Rotor Arm, Electronics Bay RF gate, custom high-temp bracket `σ_y / ρ` `≥ 250°C`, 0 survivors, 1 survivor, zero-variance TOPSIS, malformed input validation).
-  - `npm run build` (`tsc --noEmit && vite build`) exited `0`.
-  - `npx tsx scripts/test-api.ts` verified live `/api/health`, `/api/parse-mission`, and `/api/explain-tradeoffs` in offline fallback mode.
+  - `npm run test:engine`: **10/10 passed** (including 230W wire conductor, 100W ESC heatsink, flexible cable jacket, Rotor Arm, Electronics Bay, 0/1 survivor, zero-variance TOPSIS).
+  - Live `POST /api/parse-mission` (`"A wire for 230W charging cable"`): `ai_status: "live"`, `model_used: "gemini-3.5-flash-lite"`, `#1 Copper C11000`, `#2 Copper C10100`, `#3 Al 1350-H19`.
+  - `npm run build` (`tsc --noEmit && vite build`): exited `0`.
 
 ## Key Decisions
-- Kept existing Vite + React + Tailwind v4 + Recharts + Express stack intact (zero database added).
-- Canonicalized `cost_inr_per_kg` and `machinability_1_to_5` in `schema.ts` while normalizing existing JSON transparently via `parseMaterialCatalog()`.
-- Strictly light-mode monochrome design (`#FFFFFF`, `#FAFAFA`, `#F7F7F8`, `#0A0A0A`, `#52525B`, `#E4E4E7`, Inter + JetBrains Mono).
+- Keep `.env` model configurable (`GEMINI_MODEL=gemini-3.5-flash-lite` recommended in `.env.example`), with auto-recovery on 404 deprecation so user `.env` files with older defaults never silently break.
+- Zero database; pure deterministic client-side math in `src/engine/`, strictly grounded AI in `server/index.ts`.
 
 ## Known Issues / Blockers
-- None. Add `GEMINI_API_KEY` to `.env` to switch from `deterministic-fallback` to live Gemini structured outputs.
+- Recommend updating `GEMINI_MODEL=gemini-3.5-flash-lite` in local `.env` (currently auto-recovers on first request after restart).
 
 ## Exact Next Step
-- Optional visual browser QA on `http://localhost:5173`, add `GEMINI_API_KEY` in `.env` for live LLM testing, or expand `src/data/materials.json` with additional non-UAV industrial alloys/ceramics.
+- Test live queries directly in the browser at `http://localhost:5173` (e.g., `"A wire for 230W charging cable"`, `"Lightweight heatsink for 100W ESC"`, `"Optical glass lens"`).

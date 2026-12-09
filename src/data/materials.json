@@ -28,7 +28,9 @@
       "Fixed-wing main spars",
       "Tail booms"
     ],
-    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Hexcel HexPly AS4/3501-6)"
+    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Hexcel HexPly AS4/3501-6)",
+    "electrical_conductivity_ms_m": 0.03,
+    "thermal_conductivity_w_mk": 7.0
   },
   {
     "id": "cfrp_ud_t700",
@@ -60,7 +62,9 @@
       "VTOL wing tubes",
       "Heavy-lift landing struts"
     ],
-    "source_ref": "Toray T700S Datasheet / MatWeb Carbon-Epoxy Laminate"
+    "source_ref": "Toray T700S Datasheet / MatWeb Carbon-Epoxy Laminate",
+    "electrical_conductivity_ms_m": 0.03,
+    "thermal_conductivity_w_mk": 6.5
   },
   {
     "id": "cfrp_qi_t300",
@@ -92,7 +96,9 @@
       "Quasi-isotropic fuselage frames",
       "Gimbal mounting plates"
     ],
-    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (PMC7078609 / Granta QI CFRP)"
+    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (PMC7078609 / Granta QI CFRP)",
+    "electrical_conductivity_ms_m": 0.02,
+    "thermal_conductivity_w_mk": 4.5
   },
   {
     "id": "cfrp_woven_3k",
@@ -124,7 +130,9 @@
       "Top/bottom chassis decks",
       "Battery carrier plates"
     ],
-    "source_ref": "Ashby CES EduPack / MatWeb 3K Woven CFRP"
+    "source_ref": "Ashby CES EduPack / MatWeb 3K Woven CFRP",
+    "electrical_conductivity_ms_m": 0.025,
+    "thermal_conductivity_w_mk": 5.0
   },
   {
     "id": "cfrp_hm_m40j",
@@ -154,7 +162,9 @@
       "Ultra-stiff LiDAR survey booms",
       "Optical bench frames"
     ],
-    "source_ref": "Toray M40J Datasheet / ASM Composites Handbook"
+    "source_ref": "Toray M40J Datasheet / ASM Composites Handbook",
+    "electrical_conductivity_ms_m": 0.06,
+    "thermal_conductivity_w_mk": 45.0
   },
   {
     "id": "g10_fr4",
@@ -186,7 +196,9 @@
       "Flight controller mounting plates",
       "Budget college UAV frames"
     ],
-    "source_ref": "NEMA LI-1 Grade FR-4 / MatWeb G10 Epoxy-Glass"
+    "source_ref": "NEMA LI-1 Grade FR-4 / MatWeb G10 Epoxy-Glass",
+    "electrical_conductivity_ms_m": 0.0,
+    "thermal_conductivity_w_mk": 0.35
   },
   {
     "id": "gfrp_e_glass",
@@ -218,7 +230,9 @@
       "Fixed-wing fuselage shells",
       "Avionics bays"
     ],
-    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Granta Isotropic GFRP)"
+    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Granta Isotropic GFRP)",
+    "electrical_conductivity_ms_m": 0.0,
+    "thermal_conductivity_w_mk": 0.35
   },
   {
     "id": "gfrp_s2_glass",
@@ -249,7 +263,9 @@
       "Heavy-duty landing skids",
       "Antenna-integrated skins"
     ],
-    "source_ref": "AGY S-2 Glass Datasheet / MatWeb Structural Composite"
+    "source_ref": "AGY S-2 Glass Datasheet / MatWeb Structural Composite",
+    "electrical_conductivity_ms_m": 0.0,
+    "thermal_conductivity_w_mk": 0.42
   },
   {
     "id": "kevlar_49_epoxy",
@@ -280,7 +296,9 @@
       "RF-transparent tactical fuselages",
       "Impact-tolerant avionics pods"
     ],
-    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (PMC11644796 / Granta Aramid)"
+    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (PMC11644796 / Granta Aramid)",
+    "electrical_conductivity_ms_m": 0.0,
+    "thermal_conductivity_w_mk": 0.25
   },
   {
     "id": "basalt_epoxy",
@@ -312,7 +330,9 @@
       "Vibration-damped payload shells",
       "Mid-budget fixed-wing fuselages"
     ],
-    "source_ref": "MatWeb / Ashby Mineral Basalt-Epoxy Laminate"
+    "source_ref": "MatWeb / Ashby Mineral Basalt-Epoxy Laminate",
+    "electrical_conductivity_ms_m": 0.0,
+    "thermal_conductivity_w_mk": 0.38
   },
   {
     "id": "al_7075_t6",
@@ -343,7 +363,9 @@
       "Folding arm hinges & clevises",
       "High-load landing gear knuckles"
     ],
-    "source_ref": "_raw_archive/matweb_density_modulus.csv & _raw_archive/openashby_material_database.csv"
+    "source_ref": "_raw_archive/matweb_density_modulus.csv & _raw_archive/openashby_material_database.csv",
+    "electrical_conductivity_ms_m": 19.0,
+    "thermal_conductivity_w_mk": 130.0
   },
   {
     "id": "al_6061_t6",
@@ -376,7 +398,9 @@
       "Extruded square rotor arms",
       "Gimbal brackets"
     ],
-    "source_ref": "_raw_archive/material_atlas_sourced_data.csv & _raw_archive/matweb_density_modulus.csv"
+    "source_ref": "_raw_archive/material_atlas_sourced_data.csv & _raw_archive/matweb_density_modulus.csv",
+    "electrical_conductivity_ms_m": 25.0,
+    "thermal_conductivity_w_mk": 167.0
   },
   {
     "id": "al_2024_t3",
@@ -408,7 +432,9 @@
       "Rib spars",
       "Semi-monocoque tactical UAV fuselages"
     ],
-    "source_ref": "_raw_archive/matweb_density_modulus.csv & _raw_archive/openashby_material_database.csv"
+    "source_ref": "_raw_archive/matweb_density_modulus.csv & _raw_archive/openashby_material_database.csv",
+    "electrical_conductivity_ms_m": 17.4,
+    "thermal_conductivity_w_mk": 121.0
   },
   {
     "id": "al_li_2099",
@@ -440,7 +466,9 @@
       "Ultra-light machined motor mounts",
       "High-stiffness metallic hubs"
     ],
-    "source_ref": "_raw_archive/matweb_density_modulus.csv (Al 2099) & Alcoa 2099 Datasheet"
+    "source_ref": "_raw_archive/matweb_density_modulus.csv (Al 2099) & Alcoa 2099 Datasheet",
+    "electrical_conductivity_ms_m": 15.5,
+    "thermal_conductivity_w_mk": 115.0
   },
   {
     "id": "al_5052_h32",
@@ -472,7 +500,9 @@
       "EMI-shielding ESC covers",
       "Formed battery boxes"
     ],
-    "source_ref": "ASM Aerospace Specification Metals / MatWeb AA 5052-H32"
+    "source_ref": "ASM Aerospace Specification Metals / MatWeb AA 5052-H32",
+    "electrical_conductivity_ms_m": 20.3,
+    "thermal_conductivity_w_mk": 138.0
   },
   {
     "id": "ti_6al_4v",
@@ -504,7 +534,9 @@
       "Crash-critical fasteners & hinge pins",
       "Galvanically compatible CFRP inserts"
     ],
-    "source_ref": "_raw_archive/matweb_density_modulus.csv & _raw_archive/material_atlas_sourced_data.csv"
+    "source_ref": "_raw_archive/matweb_density_modulus.csv & _raw_archive/material_atlas_sourced_data.csv",
+    "electrical_conductivity_ms_m": 0.58,
+    "thermal_conductivity_w_mk": 6.7
   },
   {
     "id": "mg_az31b",
@@ -536,7 +568,9 @@
       "Vibration-damped electronics frames",
       "Lightweight cast hubs"
     ],
-    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (AZoM AZ31B)"
+    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (AZoM AZ31B)",
+    "electrical_conductivity_ms_m": 10.9,
+    "thermal_conductivity_w_mk": 96.0
   },
   {
     "id": "mg_zk60a",
@@ -567,7 +601,9 @@
       "High-payload gimbal yokes",
       "Lightweight structural brackets"
     ],
-    "source_ref": "ASM Aerospace Specification Metals / MatWeb ZK60A-T5"
+    "source_ref": "ASM Aerospace Specification Metals / MatWeb ZK60A-T5",
+    "electrical_conductivity_ms_m": 16.7,
+    "thermal_conductivity_w_mk": 117.0
   },
   {
     "id": "ss_304",
@@ -599,7 +635,9 @@
       "Folding arm latch pins",
       "Hybrid-UAV exhaust heat shields"
     ],
-    "source_ref": "_raw_archive/ansi_materials_data.csv, _raw_archive/openashby_material_database.csv & _raw_archive/matweb_density_modulus.csv"
+    "source_ref": "_raw_archive/ansi_materials_data.csv, _raw_archive/openashby_material_database.csv & _raw_archive/matweb_density_modulus.csv",
+    "electrical_conductivity_ms_m": 1.39,
+    "thermal_conductivity_w_mk": 16.2
   },
   {
     "id": "ss_316l",
@@ -631,7 +669,9 @@
       "Marine hinge pins",
       "Salt-spray payload latches"
     ],
-    "source_ref": "_raw_archive/material_atlas_sourced_data.csv & _raw_archive/openashby_material_database.csv"
+    "source_ref": "_raw_archive/material_atlas_sourced_data.csv & _raw_archive/openashby_material_database.csv",
+    "electrical_conductivity_ms_m": 1.35,
+    "thermal_conductivity_w_mk": 16.3
   },
   {
     "id": "peek_unfilled",
@@ -662,7 +702,9 @@
       "Thermal-isolating motor spacers",
       "Fuel-resistant manifolds"
     ],
-    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Granta PEEK) / Victrex 450G"
+    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Granta PEEK) / Victrex 450G",
+    "electrical_conductivity_ms_m": 0.0,
+    "thermal_conductivity_w_mk": 0.25
   },
   {
     "id": "peek_cf30",
@@ -693,7 +735,9 @@
       "Hybrid-UAV engine bay brackets",
       "High-load actuator gears"
     ],
-    "source_ref": "Victrex 450CA30 Datasheet / MatWeb PEEK-CF30"
+    "source_ref": "Victrex 450CA30 Datasheet / MatWeb PEEK-CF30",
+    "electrical_conductivity_ms_m": 0.001,
+    "thermal_conductivity_w_mk": 0.92
   },
   {
     "id": "ultem_9085",
@@ -724,7 +768,9 @@
       "High-temp cooling ducts",
       "Aerospace UAV sensor housings"
     ],
-    "source_ref": "SABIC Ultem 9085 / Stratasys Aerospace MatWeb"
+    "source_ref": "SABIC Ultem 9085 / Stratasys Aerospace MatWeb",
+    "electrical_conductivity_ms_m": 0.0,
+    "thermal_conductivity_w_mk": 0.22
   },
   {
     "id": "nylon_cf",
@@ -755,7 +801,9 @@
       "Stiff LiDAR & camera brackets",
       "Rapid-prototype drone arms"
     ],
-    "source_ref": "Stratasys FDM Nylon 12CF / Markforged Onyx Datasheet"
+    "source_ref": "Stratasys FDM Nylon 12CF / Markforged Onyx Datasheet",
+    "electrical_conductivity_ms_m": 0.0005,
+    "thermal_conductivity_w_mk": 0.55
   },
   {
     "id": "pa12_gf",
@@ -786,7 +834,9 @@
       "High-temp 3D-printed motor shrouds",
       "Rugged landing skids"
     ],
-    "source_ref": "EOS PA3200 GF / Evonik Vestamid PA12-GF30 Datasheet"
+    "source_ref": "EOS PA3200 GF / Evonik Vestamid PA12-GF30 Datasheet",
+    "electrical_conductivity_ms_m": 0.0,
+    "thermal_conductivity_w_mk": 0.32
   },
   {
     "id": "pa12_sls",
@@ -817,7 +867,9 @@
       "Impact-tolerant landing skids",
       "Ducted-fan shrouds"
     ],
-    "source_ref": "EOS PA2200 / HP 3D HR PA12 Datasheet"
+    "source_ref": "EOS PA2200 / HP 3D HR PA12 Datasheet",
+    "electrical_conductivity_ms_m": 0.0,
+    "thermal_conductivity_w_mk": 0.24
   },
   {
     "id": "pa6_unfilled",
@@ -848,7 +900,9 @@
       "Flexible crash-tolerant landing skids",
       "Abrasion-resistant cable clamps"
     ],
-    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Ensinger PA6)"
+    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Ensinger PA6)",
+    "electrical_conductivity_ms_m": 0.0,
+    "thermal_conductivity_w_mk": 0.25
   },
   {
     "id": "polycarbonate",
@@ -880,7 +934,9 @@
       "RF-transparent electronics covers",
       "Durable micro-UAV propellers"
     ],
-    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Granta PC) / SABIC Lexan"
+    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Granta PC) / SABIC Lexan",
+    "electrical_conductivity_ms_m": 0.0,
+    "thermal_conductivity_w_mk": 0.2
   },
   {
     "id": "delrin_pom",
@@ -911,7 +967,9 @@
       "Low-friction gimbal bushings & gears",
       "RF-insulating standoffs"
     ],
-    "source_ref": "_raw_archive/matweb_density_modulus.csv (DuPont Delrin 100 NC010)"
+    "source_ref": "_raw_archive/matweb_density_modulus.csv (DuPont Delrin 100 NC010)",
+    "electrical_conductivity_ms_m": 0.0,
+    "thermal_conductivity_w_mk": 0.31
   },
   {
     "id": "abs_industrial",
@@ -942,7 +1000,9 @@
       "College workshop prototype housings",
       "Battery retention clips"
     ],
-    "source_ref": "MatWeb / Ashby CES EduPack Engineering ABS"
+    "source_ref": "MatWeb / Ashby CES EduPack Engineering ABS",
+    "electrical_conductivity_ms_m": 0.0,
+    "thermal_conductivity_w_mk": 0.17
   },
   {
     "id": "asa_uv",
@@ -973,7 +1033,9 @@
       "Agricultural UAV canopies",
       "Sun-exposed avionics bays"
     ],
-    "source_ref": "Stratasys ASA / INEOS Luran S MatWeb"
+    "source_ref": "Stratasys ASA / INEOS Luran S MatWeb",
+    "electrical_conductivity_ms_m": 0.0,
+    "thermal_conductivity_w_mk": 0.18
   },
   {
     "id": "petg_fdm",
@@ -1004,7 +1066,9 @@
       "Educational indoor drone guards",
       "Low-heat sensor mounts"
     ],
-    "source_ref": "Eastman Eastar PETG / MatWeb Copolyester"
+    "source_ref": "Eastman Eastar PETG / MatWeb Copolyester",
+    "electrical_conductivity_ms_m": 0.0,
+    "thermal_conductivity_w_mk": 0.19
   },
   {
     "id": "pla_plus",
@@ -1033,7 +1097,9 @@
       "Ultra-budget college workshop jigs",
       "Disposable sensor fairings"
     ],
-    "source_ref": "NatureWorks Ingeo / eSUN PLA+ Technical Datasheet"
+    "source_ref": "NatureWorks Ingeo / eSUN PLA+ Technical Datasheet",
+    "electrical_conductivity_ms_m": 0.0,
+    "thermal_conductivity_w_mk": 0.13
   },
   {
     "id": "tpu_95a",
@@ -1064,7 +1130,9 @@
       "IMU vibration-isolation mounts",
       "FPV camera & antenna bumpers"
     ],
-    "source_ref": "BASF Elastollan / MatWeb TPU 95A"
+    "source_ref": "BASF Elastollan / MatWeb TPU 95A",
+    "electrical_conductivity_ms_m": 0.0,
+    "thermal_conductivity_w_mk": 0.19
   },
   {
     "id": "nomex_honeycomb",
@@ -1095,7 +1163,9 @@
       "VTOL fuselage floor cores",
       "Lightweight payload bulkheads"
     ],
-    "source_ref": "Hexcel HexWeb HRH-10 Aerospace Honeycomb Datasheet"
+    "source_ref": "Hexcel HexWeb HRH-10 Aerospace Honeycomb Datasheet",
+    "electrical_conductivity_ms_m": 0.0,
+    "thermal_conductivity_w_mk": 0.06
   },
   {
     "id": "rohacell_71",
@@ -1126,7 +1196,9 @@
       "Propeller blade internal cores",
       "Radome sandwich cores"
     ],
-    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Evonik ROHACELL 71 IG-F)"
+    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Evonik ROHACELL 71 IG-F)",
+    "electrical_conductivity_ms_m": 0.0,
+    "thermal_conductivity_w_mk": 0.03
   },
   {
     "id": "rohacell_110",
@@ -1157,7 +1229,9 @@
       "High-pressure RTM wing ribs",
       "Heavy-payload composite deck cores"
     ],
-    "source_ref": "Evonik ROHACELL WF Aerospace Datasheet"
+    "source_ref": "Evonik ROHACELL WF Aerospace Datasheet",
+    "electrical_conductivity_ms_m": 0.0,
+    "thermal_conductivity_w_mk": 0.034
   },
   {
     "id": "balsa_end_grain",
@@ -1189,7 +1263,9 @@
       "Budget sandwich cores",
       "Sub-2 kg RC/academic UAV wings"
     ],
-    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Wood Database / Granta Balsa)"
+    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Wood Database / Granta Balsa)",
+    "electrical_conductivity_ms_m": 0.0,
+    "thermal_conductivity_w_mk": 0.055
   },
   {
     "id": "divinycell_h100",
@@ -1220,7 +1296,9 @@
       "Fixed-wing sandwich panels",
       "Amphibious drone floats"
     ],
-    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (DIAB Divinycell H100)"
+    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (DIAB Divinycell H100)",
+    "electrical_conductivity_ms_m": 0.0,
+    "thermal_conductivity_w_mk": 0.038
   },
   {
     "id": "al_5052_honeycomb",
@@ -1251,6 +1329,279 @@
       "Heat-spreading avionics plates",
       "Large UAV structural bulkheads"
     ],
-    "source_ref": "Hexcel HexWeb CR-III Aluminum Honeycomb Datasheet"
+    "source_ref": "Hexcel HexWeb CR-III Aluminum Honeycomb Datasheet",
+    "electrical_conductivity_ms_m": 1.5,
+    "thermal_conductivity_w_mk": 4.2
+  },
+  {
+    "id": "cu_c11000_etp",
+    "name": "Copper C11000 (ETP Electrolytic Tough Pitch)",
+    "category": "Metals",
+    "density_g_cm3": 8.94,
+    "youngs_modulus_gpa": 117.0,
+    "yield_strength_mpa": 250.0,
+    "elongation_at_break_pct": 14.0,
+    "fracture_toughness_mpa_m05": 70.0,
+    "max_service_temp_c": 200,
+    "melting_or_tg_c": 1083,
+    "is_electrically_conductive": true,
+    "electrical_conductivity_ms_m": 58.0,
+    "thermal_conductivity_w_mk": 391.0,
+    "cost_per_kg_inr": 880,
+    "processes": [
+      "Wire Drawing",
+      "Extrusion",
+      "CNC Milling",
+      "Stamping",
+      "Brazing"
+    ],
+    "machinability_rating": 3.2,
+    "known_pitfalls": [
+      "Very high density (8.94 g/cm³) adds substantial mass to airborne harnesses compared to EC-grade aluminum.",
+      "Hydrogen embrittlement occurs if brazed or annealed above 400 °C in reducing atmospheres due to residual oxygen (~0.04%).",
+      "Work-hardens under repeated tight cable flex cycles unless finely stranded (e.g., 100+ strands for high-current silicone leads)."
+    ],
+    "uav_use_cases": [
+      "High-current power cables (230W+ USB-PD / LiPo leads)",
+      "ESC busbars",
+      "High-flux thermal spreaders"
+    ],
+    "source_ref": "MatWeb Copper C11000 (ETP) / ASM Metals Handbook Vol. 2"
+  },
+  {
+    "id": "cu_c10100_ofhc",
+    "name": "Copper C10100 (OFHC Oxygen-Free High Conductivity)",
+    "category": "Metals",
+    "density_g_cm3": 8.94,
+    "youngs_modulus_gpa": 117.0,
+    "yield_strength_mpa": 220.0,
+    "elongation_at_break_pct": 20.0,
+    "fracture_toughness_mpa_m05": 75.0,
+    "max_service_temp_c": 250,
+    "melting_or_tg_c": 1083,
+    "is_electrically_conductive": true,
+    "electrical_conductivity_ms_m": 59.6,
+    "thermal_conductivity_w_mk": 398.0,
+    "cost_per_kg_inr": 1250,
+    "processes": [
+      "Wire Drawing",
+      "Extrusion",
+      "CNC Milling",
+      "Vacuum Brazing"
+    ],
+    "machinability_rating": 3.0,
+    "known_pitfalls": [
+      "~40% cost premium over C11000 ETP for a ~2.7% conductivity gain; justify only when ultra-low I²R loss, vacuum brazing, or flex ductility is critical.",
+      "Gummy chip formation requires sharp high-rake carbide tooling and flood lubrication during CNC machining.",
+      "High mass (8.94 g/cm³) penalizes long-span aerospace harnesses."
+    ],
+    "uav_use_cases": [
+      "Ultra-low-resistance 230W/240W charging conductors",
+      "RF waveguide & microwave feeds",
+      "Cryogenic/aerospace cold plates"
+    ],
+    "source_ref": "MatWeb UNS C10100 (OFHC 101% IACS) / ASM Copper Datasheet"
+  },
+  {
+    "id": "al_1350_h19",
+    "name": "Aluminum 1350-H19 (EC Electrical Conductor Grade)",
+    "category": "Metals",
+    "density_g_cm3": 2.7,
+    "youngs_modulus_gpa": 69.0,
+    "yield_strength_mpa": 165.0,
+    "elongation_at_break_pct": 2.5,
+    "fracture_toughness_mpa_m05": 30.0,
+    "max_service_temp_c": 150,
+    "melting_or_tg_c": 657,
+    "is_electrically_conductive": true,
+    "electrical_conductivity_ms_m": 35.4,
+    "thermal_conductivity_w_mk": 234.0,
+    "cost_per_kg_inr": 340,
+    "processes": [
+      "Wire Drawing",
+      "Extrusion",
+      "Rolling",
+      "Sheet Forming"
+    ],
+    "machinability_rating": 3.4,
+    "known_pitfalls": [
+      "Insulating surface Al₂O₃ oxide film and cold-flow creep cause high-resistance hot spots at screw/crimp terminals unless anti-oxidant paste and rated Al-Cu lugs are used.",
+      "Requires ~1.6x larger cross-sectional area than copper for equal ampacity, limiting tight USB-C/connector terminations.",
+      "Lower fatigue flex life than stranded copper — better suited for fixed busbars, lightweight power feeds, and extruded heatsinks."
+    ],
+    "uav_use_cases": [
+      "Lightweight high-current busbars",
+      "100W+ ESC/avionics extruded heatsinks",
+      "Weight-critical long-run power cables"
+    ],
+    "source_ref": "MatWeb AA 1350-H19 (61% IACS EC Grade) / ASM Handbook"
+  },
+  {
+    "id": "brass_c26000",
+    "name": "Brass C26000 (Cartridge Brass 70Cu-30Zn)",
+    "category": "Metals",
+    "density_g_cm3": 8.53,
+    "youngs_modulus_gpa": 110.0,
+    "yield_strength_mpa": 275.0,
+    "elongation_at_break_pct": 23.0,
+    "fracture_toughness_mpa_m05": 55.0,
+    "max_service_temp_c": 220,
+    "melting_or_tg_c": 955,
+    "is_electrically_conductive": true,
+    "electrical_conductivity_ms_m": 16.2,
+    "thermal_conductivity_w_mk": 120.0,
+    "cost_per_kg_inr": 720,
+    "processes": [
+      "CNC Milling",
+      "Turning",
+      "Stamping",
+      "Deep Drawing"
+    ],
+    "machinability_rating": 4.5,
+    "known_pitfalls": [
+      "Only ~28% the electrical conductivity of copper — causes excessive I²R heating if used as a long cable conductor rather than short connector pins/terminals.",
+      "Susceptible to ammonia-induced stress-corrosion cracking (season cracking) if cold-formed parts are not stress-relieved.",
+      "High density (8.53 g/cm³) restricts use to compact electrical terminals, standoffs, and threaded inserts."
+    ],
+    "uav_use_cases": [
+      "High-current XT60/XT90 connector pins",
+      "Heat-set threaded inserts",
+      "Machined RF/coax connector shells"
+    ],
+    "source_ref": "MatWeb UNS C26000 Cartridge Brass / Copper Development Association"
+  },
+  {
+    "id": "ptfe_teflon",
+    "name": "PTFE (Polytetrafluoroethylene / Teflon)",
+    "category": "Polymers",
+    "density_g_cm3": 2.18,
+    "youngs_modulus_gpa": 0.5,
+    "yield_strength_mpa": 23.0,
+    "elongation_at_break_pct": 300.0,
+    "fracture_toughness_mpa_m05": 2.5,
+    "max_service_temp_c": 260,
+    "melting_or_tg_c": 327,
+    "is_electrically_conductive": false,
+    "electrical_conductivity_ms_m": 0.0,
+    "thermal_conductivity_w_mk": 0.25,
+    "cost_per_kg_inr": 1800,
+    "processes": [
+      "Wire Extrusion",
+      "Compression Molding",
+      "CNC Turning",
+      "Skiving"
+    ],
+    "machinability_rating": 4.4,
+    "known_pitfalls": [
+      "Severe cold-flow creep under sustained clamp load and low modulus (0.5 GPa) — unsuitable for primary structural parts.",
+      "Emits toxic fluoropolymer fumes above 300 °C; requires strict thermal control during soldering or wire stripping.",
+      "High polymer density (2.18 g/cm³) and non-stick surface make adhesive bonding nearly impossible without sodium-naphthalene etching."
+    ],
+    "uav_use_cases": [
+      "High-temperature aerospace wire insulation (MIL-W-22759)",
+      "Low-loss RF coax dielectrics",
+      "Chemical/fuel seals"
+    ],
+    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Granta PTFE) / Chemours Teflon"
+  },
+  {
+    "id": "silicone_vmq",
+    "name": "Silicone Rubber (VMQ Wire-Grade Elastomer)",
+    "category": "Polymers",
+    "density_g_cm3": 1.18,
+    "youngs_modulus_gpa": 0.008,
+    "yield_strength_mpa": 8.5,
+    "elongation_at_break_pct": 380.0,
+    "fracture_toughness_mpa_m05": 1.8,
+    "max_service_temp_c": 200,
+    "melting_or_tg_c": 250,
+    "is_electrically_conductive": false,
+    "electrical_conductivity_ms_m": 0.0,
+    "thermal_conductivity_w_mk": 0.2,
+    "cost_per_kg_inr": 950,
+    "processes": [
+      "Wire Extrusion",
+      "Liquid Injection Molding",
+      "Compression Molding"
+    ],
+    "machinability_rating": 2.0,
+    "known_pitfalls": [
+      "Low cut-through and tear resistance compared to XLPE or PTFE — requires braided sleeving over sharp chassis edges.",
+      "Zero structural load-bearing stiffness (E = 0.008 GPa); strictly an insulator, wire jacket, or vibration damper.",
+      "Swelling degradation in direct contact with aviation fuels or aromatic hydrocarbon oils unless fluorosilicone (FVMQ) is specified."
+    ],
+    "uav_use_cases": [
+      "Ultra-flexible 230W/LiPo silicone cable jackets",
+      "High-temp wire insulation (-60 to +200 °C)",
+      "Flight-controller vibration grommets"
+    ],
+    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Dow SILASTIC / Granta Silicone)"
+  },
+  {
+    "id": "xlpe_insulation",
+    "name": "XLPE (Cross-Linked Polyethylene, Cable Grade)",
+    "category": "Polymers",
+    "density_g_cm3": 0.93,
+    "youngs_modulus_gpa": 0.85,
+    "yield_strength_mpa": 22.0,
+    "elongation_at_break_pct": 350.0,
+    "fracture_toughness_mpa_m05": 3.2,
+    "max_service_temp_c": 105,
+    "melting_or_tg_c": 135,
+    "is_electrically_conductive": false,
+    "electrical_conductivity_ms_m": 0.0,
+    "thermal_conductivity_w_mk": 0.38,
+    "cost_per_kg_inr": 290,
+    "processes": [
+      "Wire Extrusion",
+      "Cross-Link Curing",
+      "Blow Molding"
+    ],
+    "machinability_rating": 3.6,
+    "known_pitfalls": [
+      "Thermoset cross-linked network cannot be melt-reprocessed or standard FDM 3D printed.",
+      "Stiffer than silicone rubber for tight bend-radius portable charging cables and limited to 105 °C continuous (vs 200–260 °C for Silicone/PTFE).",
+      "Requires UV carbon-black stabilization for prolonged outdoor solar exposure."
+    ],
+    "uav_use_cases": [
+      "Abrasion-resistant power cable jackets",
+      "Automotive/EV charging insulation",
+      "Low-cost moisture-proof wire sheathing"
+    ],
+    "source_ref": "MatWeb Cross-Linked Polyethylene (XLPE UL-3173) / Ashby Polymer Handbook"
+  },
+  {
+    "id": "alumina_96",
+    "name": "Alumina Ceramic (Al2O3 96% Technical Grade)",
+    "category": "Ceramics",
+    "density_g_cm3": 3.72,
+    "youngs_modulus_gpa": 300.0,
+    "yield_strength_mpa": 260.0,
+    "elongation_at_break_pct": 0.1,
+    "fracture_toughness_mpa_m05": 3.8,
+    "max_service_temp_c": 1400,
+    "melting_or_tg_c": 2050,
+    "is_electrically_conductive": false,
+    "electrical_conductivity_ms_m": 0.0,
+    "thermal_conductivity_w_mk": 25.0,
+    "cost_per_kg_inr": 3200,
+    "processes": [
+      "Dry Pressing",
+      "Sintering",
+      "Diamond Grinding",
+      "Laser Scribing"
+    ],
+    "machinability_rating": 1.2,
+    "known_pitfalls": [
+      "Catastrophic brittle fracture (0.1% elongation, low tensile flaw tolerance) — shatters under impact or uneven bolt clamping.",
+      "Cannot be conventionally CNC milled after firing; requires expensive diamond grinding or pre-sintered green machining.",
+      "Poor thermal-shock resistance under rapid quenching compared to Silicon Nitride or metallic heat spreaders."
+    ],
+    "uav_use_cases": [
+      "Electrically insulating thermal substrates (MOSFET/ESC pads)",
+      "High-voltage feedthrough insulators",
+      "Extreme-temp exhaust spacers"
+    ],
+    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Microcertec Al2O3 / CoorsTek AD-96)"
   }
 ]

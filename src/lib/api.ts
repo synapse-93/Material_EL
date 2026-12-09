@@ -1,16 +1,23 @@
 import type { PredictionRequest, PredictionResult, ProfileId } from "../engine";
 
+export type AiStatus = "live" | "fallback_error" | "offline";
+
 export interface HealthStatus {
   ok: boolean;
   aiConfigured: boolean;
   model: string;
+  statusLabel?: string;
   engineVersion?: string;
 }
 
 export interface ParseMissionResponse {
   prediction_request: PredictionRequest;
   reasoning: string;
+  domain_warning?: string | null;
   source: "gemini" | "deterministic-fallback";
+  ai_status: AiStatus;
+  parse_error?: string;
+  model_used?: string;
 }
 
 export interface TradeoffBriefingResponse {
@@ -22,10 +29,15 @@ export interface TradeoffBriefingResponse {
   disqualification_note: string;
   category_insight: string;
   source: "gemini" | "deterministic-fallback";
+  ai_status?: AiStatus;
+  parse_error?: string;
+  model_used?: string;
 }
 
 export async function fetchHealth(): Promise<HealthStatus> {
-  const res = await fetch("/api/health");
+  const res = await fetch("/api/health", {
+    signal: AbortSignal.timeout(2500),
+  });
   if (!res.ok) {
     throw new Error(`Health check failed (${res.status})`);
   }
@@ -70,6 +82,8 @@ export async function explainTradeoffs(
       fracture_toughness_mpa_m05: r.material.fracture_toughness_mpa_m05,
       max_service_temp_c: r.material.max_service_temp_c,
       melting_or_tg_c: r.material.melting_or_tg_c,
+      electrical_conductivity_ms_m: r.material.electrical_conductivity_ms_m,
+      thermal_conductivity_w_mk: r.material.thermal_conductivity_w_mk,
       cost_inr_per_kg: r.material.cost_inr_per_kg,
       machinability_1_to_5: r.material.machinability_1_to_5,
       is_electrically_conductive: r.material.is_electrically_conductive,
