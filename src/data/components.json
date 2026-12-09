@@ -1,0 +1,100 @@
+[
+  {
+    "id": "rotor_arm",
+    "name": "Rotor Arm / Boom",
+    "description": "Cantilever structural beam carrying brushless motor thrust, torque, and vibration with minimal deflection and mass.",
+    "ashby_mode": "beam_stiffness",
+    "ashby_formula_label": "M = E^(1/2) / ρ (Light, Stiff Beam in Bending)",
+    "ashby_unit": "GPa^0.5 / (g/cm³)",
+    "default_hard_constraints": {
+      "require_non_conductive": false,
+      "min_yield_strength_mpa": 150,
+      "min_youngs_modulus_gpa": 20,
+      "min_service_temp_c": 60
+    },
+    "default_weights": {
+      "ashby_index": 0.50,
+      "cost": 0.25,
+      "temp_resistance": 0.10,
+      "machinability": 0.15
+    }
+  },
+  {
+    "id": "fuselage_frame",
+    "name": "Fuselage Frame / Center Chassis",
+    "description": "Primary airframe plate and monocoque shell resisting multi-axial bending, torsion, and payload inertial loads.",
+    "ashby_mode": "plate_stiffness",
+    "ashby_formula_label": "M = E^(1/3) / ρ (Light, Stiff Plate in Bending)",
+    "ashby_unit": "GPa^(1/3) / (g/cm³)",
+    "default_hard_constraints": {
+      "require_non_conductive": false,
+      "min_yield_strength_mpa": 45,
+      "min_service_temp_c": 60
+    },
+    "default_weights": {
+      "ashby_index": 0.45,
+      "cost": 0.25,
+      "temp_resistance": 0.10,
+      "machinability": 0.20
+    }
+  },
+  {
+    "id": "landing_skid",
+    "name": "Landing Skid / Undercarriage",
+    "description": "Energy-absorbing ground-contact structure engineered to survive hard landings, abrasion, and shock loads without brittle snap.",
+    "ashby_mode": "impact_toughness",
+    "ashby_formula_label": "M = K_Ic / ρ (Damage-Tolerant Impact Toughness per Unit Mass)",
+    "ashby_unit": "(MPa·m^0.5) / (g/cm³)",
+    "default_hard_constraints": {
+      "require_non_conductive": false,
+      "min_yield_strength_mpa": 50,
+      "min_fracture_toughness_mpa_m05": 4.0,
+      "min_service_temp_c": 50
+    },
+    "default_weights": {
+      "ashby_index": 0.50,
+      "cost": 0.25,
+      "temp_resistance": 0.05,
+      "machinability": 0.20
+    }
+  },
+  {
+    "id": "electronics_bay",
+    "name": "Electronics & Avionics Bay",
+    "description": "Protective enclosure housing flight controller, GNSS receiver, and telemetry radios; strictly RF-transparent and electrically insulating.",
+    "ashby_mode": "plate_stiffness",
+    "ashby_formula_label": "M = E^(1/3) / ρ (Light, Stiff RF-Transparent Enclosure)",
+    "ashby_unit": "GPa^(1/3) / (g/cm³)",
+    "default_hard_constraints": {
+      "require_non_conductive": true,
+      "min_service_temp_c": 75,
+      "min_yield_strength_mpa": 40
+    },
+    "default_weights": {
+      "ashby_index": 0.35,
+      "cost": 0.25,
+      "temp_resistance": 0.20,
+      "machinability": 0.20
+    }
+  },
+  {
+    "id": "motor_mount",
+    "name": "Motor Mount & Firewall Plate",
+    "description": "Compact high-load mounting interface subjected to continuous stator heat, bolt preload, and high-frequency rotor shear.",
+    "ashby_mode": "specific_strength",
+    "ashby_formula_label": "M = σ_y / ρ (Specific Yield Strength under Thermal Load)",
+    "ashby_unit": "MPa / (g/cm³)",
+    "default_hard_constraints": {
+      "require_non_conductive": false,
+      "min_service_temp_c": 100,
+      "min_yield_strength_mpa": 80,
+      "min_youngs_modulus_gpa": 3.5
+    },
+    "default_weights": {
+      "ashby_index": 0.40,
+      "cost": 0.15,
+      "temp_resistance": 0.30,
+      "machinability": 0.15
+    }
+  }
+]
