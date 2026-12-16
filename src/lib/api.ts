@@ -53,6 +53,7 @@ export async function parseMissionQuery(payload: {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(4500),
   });
   if (!res.ok) {
     const errText = await res.text();

@@ -5,7 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   optimizeDeps: {
-    include: ["recharts", "lucide-react"],
+    include: ["three", "recharts", "lucide-react"],
   },
   server: {
     port: 5173,

@@ -31,6 +31,8 @@ const PROCESS_OPTIONS = [
   "Injection Molding",
   "Waterjet",
   "Sheet Bending",
+  "Wire Drawing",
+  "Wire Extrusion",
 ];
 
 interface ControlRailProps {
@@ -109,66 +111,65 @@ export function ControlRail({
     label: string;
   }> = [
     { key: "ashby", label: "Ashby Index" },
-    { key: "cost", label: "Cost Efficiency" },
-    { key: "thermal", label: "Thermal Margin" },
+    { key: "cost", label: "Unit Cost (₹/kg)" },
+    { key: "thermal", label: "Thermal Stability" },
     { key: "machinability", label: "Machinability" },
   ];
 
   return (
-    <aside className="flex flex-col border-b border-[#E4E4E7] bg-[#FAFAFA] lg:sticky lg:top-0 lg:h-screen lg:w-[300px] lg:shrink-0 lg:border-r lg:border-b-0">
-      {/* Scrollable Rail Inner */}
-      <div className="flex-1 space-y-5 overflow-x-hidden overflow-y-auto px-5 py-5">
-        {/* Brand Header */}
-        <div className="flex items-start justify-between">
+    <aside className="no-print flex flex-col border-b border-[#D4D3CC] bg-[#EAE9E3] lg:sticky lg:top-[52px] lg:h-[calc(100vh-52px)] lg:w-[310px] lg:shrink-0 lg:border-r lg:border-b-0">
+      <div className="flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-4 py-4">
+        {/* Console Title + Simple/Technical Switch */}
+        <div className="flex items-center justify-between gap-2 border-b border-[#D4D3CC] pb-3">
           <div>
-            <h1 className="text-[14px] font-semibold tracking-[-0.01em] text-[#0A0A0A]">
-              AeroMat Workbench
-            </h1>
-            <p className="font-mono-num mt-0.5 text-[10px] tracking-[0.06em] text-[#71717A] uppercase">
-              Deterministic Material Engine
-            </p>
+            <div className="font-display text-[12px] font-bold tracking-[0.04em] text-[#111214] uppercase">
+              Control Console
+            </div>
+            <div className="font-mono-num text-[9.5px] tracking-[0.05em] text-[#57585C] uppercase">
+              TOPSIS Calibration Rig
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={onResetProfile}
-            title="Reset profile defaults"
-            className="rounded p-1 text-[#71717A] transition hover:bg-[#EFEFF1] hover:text-[#0A0A0A]"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-          </button>
+          <div className="flex items-center gap-1">
+            <div className="inline-flex rounded-[3px] border border-[#D4D3CC] bg-[#DFDED7] p-0.5 font-mono-num text-[10px]">
+              <button
+                type="button"
+                onClick={() => onModeChange("simple")}
+                className={`rounded-[2px] px-2 py-0.5 font-medium transition ${
+                  mode === "simple"
+                    ? "bg-[#111214] text-[#F2F1EC]"
+                    : "text-[#57585C] hover:text-[#111214]"
+                }`}
+              >
+                Simple
+              </button>
+              <button
+                type="button"
+                onClick={() => onModeChange("technical")}
+                className={`rounded-[2px] px-2 py-0.5 font-medium transition ${
+                  mode === "technical"
+                    ? "bg-[#111214] text-[#F2F1EC]"
+                    : "text-[#57585C] hover:text-[#111214]"
+                }`}
+              >
+                Tech
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={onResetProfile}
+              title="Reset profile defaults"
+              className="flex h-6 w-6 items-center justify-center rounded-[3px] border border-[#D4D3CC] bg-[#F2F1EC] text-[#57585C] transition hover:border-[#111214] hover:text-[#111214] active:scale-95"
+            >
+              <RotateCcw className="h-3 w-3" />
+            </button>
+          </div>
         </div>
 
-        {/* Mode Segmented Control: Simple | Technical */}
-        <div className="grid grid-cols-2 rounded-[4px] border border-[#E4E4E7] bg-[#EFEFF1] p-0.5">
-          <button
-            type="button"
-            onClick={() => onModeChange("simple")}
-            className={`rounded-[3px] py-1.5 text-[12px] font-medium transition ${
-              mode === "simple"
-                ? "bg-white text-[#0A0A0A] shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
-                : "text-[#52525B] hover:text-[#0A0A0A]"
-            }`}
-          >
-            Simple
-          </button>
-          <button
-            type="button"
-            onClick={() => onModeChange("technical")}
-            className={`rounded-[3px] py-1.5 text-[12px] font-medium transition ${
-              mode === "technical"
-                ? "bg-white text-[#0A0A0A] shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
-                : "text-[#52525B] hover:text-[#0A0A0A]"
-            }`}
-          >
-            Technical
-          </button>
-        </div>
-
-        {/* Natural-Language Mission / Material Query */}
+        {/* Mission / Material Query Input + Safety Orange Execute Button */}
         <section className="space-y-2">
           <label
             htmlFor="nl-mission-query"
-            className="font-mono-num block text-[10px] font-medium tracking-[0.06em] text-[#71717A] uppercase"
+            className="font-mono-num block text-[10px] font-semibold tracking-[0.06em] text-[#57585C] uppercase"
           >
             Mission / Material Query
           </label>
@@ -177,107 +178,95 @@ export function ControlRail({
             rows={3}
             value={queryText}
             onChange={(e) => onQueryTextChange(e.target.value)}
-            placeholder="e.g., High-temp lightweight bracket ≥ 250°C, or RF-safe UAV avionics bay under ₹2,000/kg..."
-            className="w-full resize-none rounded-[4px] border border-[#E4E4E7] bg-white px-3 py-2 text-[12.5px] leading-[1.45] text-[#0A0A0A] placeholder:text-[#A1A1AA] focus:border-[#0A0A0A] focus:outline-none"
+            placeholder="e.g., A wire for 230W charging cable, or 1.6m hexacopter rotor boom 135N thrust..."
+            className="font-mono-num w-full resize-none rounded-[3px] border border-[#111214]/40 bg-[#F7F6F2] px-2.5 py-2 text-[11.5px] leading-[1.45] text-[#111214] placeholder:text-[#8A8B8E] focus:border-[#111214] focus:bg-white focus:outline-none"
           />
           <button
             type="button"
             onClick={onAnalyzeQuery}
             disabled={isAnalyzing}
-            className="flex w-full items-center justify-center gap-1.5 rounded-[4px] bg-[#0A0A0A] px-3 py-2 text-[12px] font-medium text-white transition hover:bg-[#27272A] disabled:cursor-not-allowed disabled:opacity-60"
+            className="font-mono-num flex w-full items-center justify-between rounded-[3px] bg-[#FF4D00] px-3 py-2 text-[11.5px] font-bold tracking-[0.06em] text-white uppercase transition duration-150 hover:bg-[#E04400] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <span>{isAnalyzing ? "Analyzing Query..." : "Analyze"}</span>
-            {!isAnalyzing && <ArrowRight className="h-3.5 w-3.5" />}
+            <span>{isAnalyzing ? "PARSING QUERY..." : "EXECUTE QUERY"}</span>
+            <ArrowRight className="h-3.5 w-3.5" />
           </button>
+
           {parseNote && (
-            <div className="space-y-1.5 rounded-[4px] border border-[#E4E4E7] bg-white px-2.5 py-2 text-[11px] leading-[1.45] text-[#52525B]">
-              <div className="font-mono-num flex items-center justify-between text-[9.5px] tracking-[0.05em] uppercase">
-                <span className="font-semibold text-[#0A0A0A]">
+            <div className="space-y-1 rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-2.5 py-2 text-[11px] leading-[1.4] text-[#57585C]">
+              <div className="font-mono-num flex items-center justify-between text-[9.5px] font-semibold tracking-[0.05em] uppercase">
+                <span className="text-[#111214]">
                   {parseNote.ai_status === "live"
-                    ? `Live Gemini${parseNote.model_used ? ` · ${parseNote.model_used}` : ""}`
+                    ? "QUERY PARSED · HYBRID ENGINE"
                     : parseNote.ai_status === "fallback_error"
-                      ? "Fallback · Gemini Error"
-                      : "Parsed · Offline Deterministic"}
+                      ? "PARSED · DETERMINISTIC FALLBACK"
+                      : "PARSED · LOCAL DETERMINISTIC"}
                 </span>
               </div>
               <p>{parseNote.reasoning}</p>
               {parseNote.parse_error && (
-                <div className="font-mono-num border-t border-[#E4E4E7] pt-1.5 text-[10px] leading-[1.4] text-[#0A0A0A]">
-                  <span className="font-semibold">API Error: </span>
-                  {parseNote.parse_error}
+                <div className="font-mono-num border-t border-[#D4D3CC] pt-1 text-[9.5px] text-[#B91C1C]">
+                  Fallback note: {parseNote.parse_error}
                 </div>
               )}
             </div>
           )}
         </section>
 
-        {/* Component / Objective Selector */}
-        <section className="space-y-1.5">
-          <div className="font-mono-num text-[10px] font-medium tracking-[0.06em] text-[#71717A] uppercase">
-            Component / Objective
+        {/* 2-Column 6-Mode Subsystem / Objective Selector */}
+        <section className="space-y-2 border-t border-[#D4D3CC] pt-3.5">
+          <div className="flex items-center justify-between">
+            <span className="font-mono-num text-[10px] font-semibold tracking-[0.06em] text-[#57585C] uppercase">
+              Subsystem / Objective
+            </span>
+            <span className="font-mono-num text-[9.5px] text-[#8A8B8E]">
+              06 MODES
+            </span>
           </div>
-          <div className="divide-y divide-[#E4E4E7] overflow-hidden rounded-[4px] border border-[#E4E4E7] bg-white">
+
+          <div className="grid grid-cols-2 gap-1.5">
             {COMPONENT_PRESETS.map((preset) => {
               const active = request.profile_id === preset.id;
-              const desc = describeAshbyFormula({
-                preset_id: preset.ashby_preset_id,
-              });
-              const shortFormula = desc.formula_string.replace(/^M\s*=\s*/, "");
               return (
                 <button
                   key={preset.id}
                   type="button"
                   onClick={() => onSelectProfile(preset.id)}
-                  className={`relative flex w-full items-center justify-between px-3 py-2 text-left text-[12px] transition ${
+                  className={`truncate rounded-[3px] border px-2.5 py-2 text-left text-[11.5px] font-medium transition duration-150 active:scale-[0.97] ${
                     active
-                      ? "bg-[#F7F7F8] font-semibold text-[#0A0A0A]"
-                      : "bg-white font-normal text-[#52525B] hover:bg-[#FAFAFA] hover:text-[#0A0A0A]"
+                      ? "border-[#111214] bg-[#111214] font-semibold text-[#F2F1EC]"
+                      : "border-[#D4D3CC] bg-[#F7F6F2] text-[#57585C] hover:border-[#111214]/40 hover:text-[#111214]"
                   }`}
                 >
-                  {active && (
-                    <span className="absolute top-0 bottom-0 left-0 w-[2px] bg-[#0A0A0A]" />
-                  )}
-                  <span className="truncate pr-2">
-                    {preset.id === "electronics_bay"
-                      ? "Electronics Bay (RF-Safe)"
+                  {preset.id === "electronics_bay"
+                    ? "Electronics Bay"
+                    : preset.id === "motor_mount"
+                      ? "Motor Mount"
                       : preset.name.split(" / ")[0]}
-                  </span>
-                  <span className="font-mono-num shrink-0 text-[10px] text-[#71717A]">
-                    {shortFormula}
-                  </span>
                 </button>
               );
             })}
-
-            {/* Custom Material Query Option */}
             <button
               type="button"
               onClick={() => onSelectProfile("custom")}
-              className={`relative flex w-full items-center justify-between px-3 py-2 text-left text-[12px] transition ${
+              className={`truncate rounded-[3px] border px-2.5 py-2 text-left text-[11.5px] font-medium transition duration-150 active:scale-[0.97] ${
                 request.profile_id === "custom"
-                  ? "bg-[#F7F7F8] font-semibold text-[#0A0A0A]"
-                  : "bg-white font-normal text-[#52525B] hover:bg-[#FAFAFA] hover:text-[#0A0A0A]"
+                  ? "border-[#111214] bg-[#111214] font-semibold text-[#F2F1EC]"
+                  : "border-[#D4D3CC] bg-[#F7F6F2] text-[#57585C] hover:border-[#111214]/40 hover:text-[#111214]"
               }`}
             >
-              {request.profile_id === "custom" && (
-                <span className="absolute top-0 bottom-0 left-0 w-[2px] bg-[#0A0A0A]" />
-              )}
-              <span>Custom Material Query</span>
-              <span className="font-mono-num text-[10px] text-[#71717A]">
-                Custom M
-              </span>
+              Custom Query
             </button>
           </div>
         </section>
 
-        {/* Custom Structured Ashby Formula Builder (shown in Technical mode or Custom profile) */}
+        {/* Custom Structured Ashby Objective Formula (Technical mode or Custom profile) */}
         {(mode === "technical" || request.profile_id === "custom") && (
-          <section className="space-y-2 border-t border-[#E4E4E7] pt-4">
-            <div className="flex items-center justify-between">
-              <span className="font-mono-num text-[10px] font-medium tracking-[0.06em] text-[#71717A] uppercase">
-                Ashby Objective Formula
+          <section className="space-y-2 border-t border-[#D4D3CC] pt-3.5">
+            <div className="flex items-center justify-between gap-1">
+              <span className="font-mono-num text-[10px] font-semibold tracking-[0.06em] text-[#57585C] uppercase">
+                Ashby Formula
               </span>
-              <span className="font-mono-num text-[10px] font-medium text-[#0A0A0A]">
+              <span className="font-mono-num truncate text-[10px] font-semibold text-[#FF4D00]">
                 {describeAshbyFormula(request.ashby_formula).formula_string}
               </span>
             </div>
@@ -293,7 +282,7 @@ export function ControlRail({
                       label: "Custom Structured Objective",
                     })
                   }
-                  className="min-w-0 flex-1 truncate rounded-[4px] border border-[#E4E4E7] bg-white px-2 py-1.5 text-[11.5px] text-[#0A0A0A] focus:border-[#0A0A0A] focus:outline-none"
+                  className="min-w-0 flex-1 truncate rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-2 py-1.5 text-[11px] text-[#111214] focus:border-[#111214] focus:outline-none"
                 >
                   {NUMERIC_PROPERTY_KEYS.map((k) => (
                     <option key={k} value={k}>
@@ -318,7 +307,7 @@ export function ControlRail({
                     }
                   }}
                   title="Numerator exponent"
-                  className="font-mono-num w-12 shrink-0 rounded-[4px] border border-[#E4E4E7] bg-white px-1.5 py-1.5 text-center text-[11.5px] text-[#0A0A0A] focus:border-[#0A0A0A] focus:outline-none"
+                  className="font-mono-num w-12 shrink-0 rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-1 py-1.5 text-center text-[11px] text-[#111214] focus:border-[#111214] focus:outline-none"
                 />
               </div>
 
@@ -336,7 +325,7 @@ export function ControlRail({
                       label: "Custom Structured Objective",
                     });
                   }}
-                  className="min-w-0 flex-1 truncate rounded-[4px] border border-[#E4E4E7] bg-white px-2 py-1.5 text-[11.5px] text-[#0A0A0A] focus:border-[#0A0A0A] focus:outline-none"
+                  className="min-w-0 flex-1 truncate rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-2 py-1.5 text-[11px] text-[#111214] focus:border-[#111214] focus:outline-none"
                 >
                   <option value="none">Den: None (1)</option>
                   {NUMERIC_PROPERTY_KEYS.map((k) => (
@@ -367,190 +356,30 @@ export function ControlRail({
                     }
                   }}
                   title="Denominator exponent"
-                  className="font-mono-num w-12 shrink-0 rounded-[4px] border border-[#E4E4E7] bg-white px-1.5 py-1.5 text-center text-[11.5px] text-[#0A0A0A] disabled:bg-[#F4F4F5] disabled:text-[#A1A1AA] focus:border-[#0A0A0A] focus:outline-none"
+                  className="font-mono-num w-12 shrink-0 rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-1 py-1.5 text-center text-[11px] text-[#111214] disabled:bg-[#E1E0D9] disabled:text-[#8A8B8E] focus:border-[#111214] focus:outline-none"
                 />
               </div>
             </div>
           </section>
         )}
 
-        {/* Collapsible Hard Constraints Accordion */}
-        <section className="border-t border-[#E4E4E7] pt-4">
-          <button
-            type="button"
-            onClick={() => setConstraintsOpen((o) => !o)}
-            className="flex w-full items-center justify-between text-left"
-          >
-            <span className="font-mono-num text-[10px] font-medium tracking-[0.06em] text-[#71717A] uppercase">
-              Hard Constraints
-            </span>
-            {constraintsOpen ? (
-              <ChevronUp className="h-3.5 w-3.5 text-[#71717A]" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5 text-[#71717A]" />
-            )}
-          </button>
-
-          {constraintsOpen && (
-            <div className="mt-3 space-y-2.5">
-              <div className="grid grid-cols-2 gap-2">
-                <ConstraintInput
-                  label="Max Cost (₹/kg)"
-                  value={request.hard_constraints.max_cost_inr_per_kg}
-                  placeholder="Any"
-                  step="100"
-                  onChange={(v) => updateNum("max_cost_inr_per_kg", v)}
-                />
-                <ConstraintInput
-                  label="Min Temp (°C)"
-                  value={request.hard_constraints.min_service_temp_c}
-                  placeholder="Any"
-                  onChange={(v) => updateNum("min_service_temp_c", v)}
-                />
-                <ConstraintInput
-                  label="Min Yield (MPa)"
-                  value={request.hard_constraints.min_yield_strength_mpa}
-                  placeholder="Any"
-                  onChange={(v) => updateNum("min_yield_strength_mpa", v)}
-                />
-
-                {/* Non-Conductive RF-Safe Monochrome Toggle */}
-                <div className="flex flex-col justify-end">
-                  <span className="mb-1 text-[10.5px] font-medium text-[#52525B]">
-                    Non-Conductive
-                  </span>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={Boolean(
-                      request.hard_constraints.require_non_conductive
-                    )}
-                    onClick={() =>
-                      onConstraintsChange({
-                        ...request.hard_constraints,
-                        require_non_conductive:
-                          !request.hard_constraints.require_non_conductive,
-                      })
-                    }
-                    className="flex h-[30px] items-center justify-between rounded-[4px] border border-[#E4E4E7] bg-white px-2.5 text-[11px] font-medium text-[#0A0A0A] transition hover:border-[#A1A1AA]"
-                  >
-                    <span className="font-mono-num text-[10.5px]">RF-Safe</span>
-                    <span
-                      className={`inline-flex h-4 w-7 items-center rounded-full p-0.5 transition ${
-                        request.hard_constraints.require_non_conductive
-                          ? "bg-[#0A0A0A]"
-                          : "bg-[#D4D4D8]"
-                      }`}
-                    >
-                      <span
-                        className={`h-3 w-3 rounded-full bg-white transition-transform ${
-                          request.hard_constraints.require_non_conductive
-                            ? "translate-x-3"
-                            : "translate-x-0"
-                        }`}
-                      />
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Extra Technical Numeric Bounds */}
-              {mode === "technical" && (
-                <div className="grid grid-cols-2 gap-2 pt-1">
-                  <ConstraintInput
-                    label="Min Modulus (GPa)"
-                    value={request.hard_constraints.min_youngs_modulus_gpa}
-                    placeholder="Any"
-                    onChange={(v) => updateNum("min_youngs_modulus_gpa", v)}
-                  />
-                  <ConstraintInput
-                    label="Max Density (g/cm³)"
-                    value={request.hard_constraints.max_density_g_cm3}
-                    placeholder="Any"
-                    step="0.1"
-                    onChange={(v) => updateNum("max_density_g_cm3", v)}
-                  />
-                  <ConstraintInput
-                    label="Min K_Ic (MPa√m)"
-                    value={
-                      request.hard_constraints.min_fracture_toughness_mpa_m05
-                    }
-                    placeholder="Any"
-                    step="0.5"
-                    onChange={(v) =>
-                      updateNum("min_fracture_toughness_mpa_m05", v)
-                    }
-                  />
-                  <ConstraintInput
-                    label="Min Ductility (%)"
-                    value={request.hard_constraints.min_ductility_pct}
-                    placeholder="Any"
-                    step="0.5"
-                    onChange={(v) => updateNum("min_ductility_pct", v)}
-                  />
-                  <ConstraintInput
-                    label="Min Elec Cond (MS/m)"
-                    value={
-                      request.hard_constraints.min_electrical_conductivity_ms_m
-                    }
-                    placeholder="Any"
-                    step="1"
-                    onChange={(v) =>
-                      updateNum("min_electrical_conductivity_ms_m", v)
-                    }
-                  />
-                  <ConstraintInput
-                    label="Min Therm k (W/m·K)"
-                    value={
-                      request.hard_constraints.min_thermal_conductivity_w_mk
-                    }
-                    placeholder="Any"
-                    step="5"
-                    onChange={(v) =>
-                      updateNum("min_thermal_conductivity_w_mk", v)
-                    }
-                  />
-                </div>
-              )}
-
-              {/* Process Filter Dropdown */}
-              <div>
-                <label className="mb-1 block text-[10.5px] font-medium text-[#52525B]">
-                  Process Filter
-                </label>
-                <select
-                  value={selectedProcess}
-                  onChange={(e) => handleProcessChange(e.target.value)}
-                  className="w-full rounded-[4px] border border-[#E4E4E7] bg-white px-2.5 py-1.5 text-[11.5px] text-[#0A0A0A] focus:border-[#0A0A0A] focus:outline-none"
-                >
-                  {PROCESS_OPTIONS.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* Compact 4-Slider TOPSIS Weight Balancer */}
-        <section className="space-y-3 border-t border-[#E4E4E7] pt-4">
+        {/* Hardware-Styled Calibrated TOPSIS Priority Weight Sliders */}
+        <section className="space-y-3 border-t border-[#D4D3CC] pt-3.5">
           <div className="flex items-center justify-between">
-            <span className="font-mono-num text-[10px] font-medium tracking-[0.06em] text-[#71717A] uppercase">
-              Priority Weights
+            <span className="font-mono-num text-[10px] font-semibold tracking-[0.06em] text-[#57585C] uppercase">
+              TOPSIS Priority Weights
             </span>
-            <span className="font-mono-num text-[10.5px] font-medium text-[#0A0A0A]">
+            <span className="font-mono-num text-[10.5px] font-bold text-[#111214]">
               Σ = 1.00
             </span>
           </div>
 
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             {weightRows.map((row) => (
               <div key={row.key} className="space-y-1">
                 <div className="flex items-center justify-between text-[11.5px]">
-                  <span className="text-[#52525B]">{row.label}</span>
-                  <span className="font-mono-num font-medium text-[#0A0A0A]">
+                  <span className="font-medium text-[#111214]">{row.label}</span>
+                  <span className="font-mono-num rounded-[2px] bg-[#111214] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#F2F1EC]">
                     {normW[row.key].toFixed(2)}
                   </span>
                 </div>
@@ -567,12 +396,185 @@ export function ControlRail({
                       [row.key]: rawVal,
                     });
                   }}
-                  className="mono-slider w-full"
+                  className="console-slider w-full"
                 />
+                {/* Calibrated etched vertical ticks */}
+                <div
+                  className="flex justify-between px-0.5"
+                  aria-hidden="true"
+                >
+                  {Array.from({ length: 11 }).map((_, idx) => (
+                    <span
+                      key={idx}
+                      className={`block w-[1px] ${
+                        idx % 5 === 0 ? "h-1.5 bg-[#57585C]" : "h-1 bg-[#C0BFB7]"
+                      }`}
+                    />
+                  ))}
+                </div>
               </div>
             ))}
           </div>
         </section>
+
+        {/* Collapsible Hard Constraints Accordion */}
+        <section className="border-t border-[#D4D3CC] pt-3.5">
+          <button
+            type="button"
+            onClick={() => setConstraintsOpen((o) => !o)}
+            className="flex w-full items-center justify-between text-left"
+          >
+            <span className="font-mono-num text-[10px] font-semibold tracking-[0.06em] text-[#111214] uppercase">
+              Hard Constraints
+            </span>
+            {constraintsOpen ? (
+              <ChevronUp className="h-3.5 w-3.5 text-[#57585C]" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5 text-[#57585C]" />
+            )}
+          </button>
+
+          {constraintsOpen && (
+            <div className="mt-2.5 space-y-2.5">
+              <div className="grid grid-cols-3 gap-1.5">
+                <ConstraintInput
+                  label="MAX ₹/KG"
+                  value={request.hard_constraints.max_cost_inr_per_kg}
+                  placeholder="Any"
+                  step="100"
+                  onChange={(v) => updateNum("max_cost_inr_per_kg", v)}
+                />
+                <ConstraintInput
+                  label="MIN °C"
+                  value={request.hard_constraints.min_service_temp_c}
+                  placeholder="Any"
+                  onChange={(v) => updateNum("min_service_temp_c", v)}
+                />
+                <ConstraintInput
+                  label="MIN MPa"
+                  value={request.hard_constraints.min_yield_strength_mpa}
+                  placeholder="Any"
+                  onChange={(v) => updateNum("min_yield_strength_mpa", v)}
+                />
+              </div>
+
+              {/* RF-Safe Dielectric Hardware Toggle */}
+              <button
+                type="button"
+                role="switch"
+                aria-checked={Boolean(
+                  request.hard_constraints.require_non_conductive
+                )}
+                onClick={() =>
+                  onConstraintsChange({
+                    ...request.hard_constraints,
+                    require_non_conductive:
+                      !request.hard_constraints.require_non_conductive,
+                  })
+                }
+                className="flex w-full items-center justify-between rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-2.5 py-2 text-[11.5px] font-medium text-[#111214] transition hover:border-[#111214]/40 active:scale-[0.99]"
+              >
+                <span>RF-Safe Dielectric Only</span>
+                <span
+                  className={`inline-flex h-4 w-7 items-center rounded-[2px] border p-0.5 transition ${
+                    request.hard_constraints.require_non_conductive
+                      ? "border-[#FF4D00] bg-[#FF4D00]"
+                      : "border-[#B6B5AE] bg-[#DFDED7]"
+                  }`}
+                >
+                  <span
+                    className={`h-2.5 w-2.5 rounded-[1px] bg-white transition-transform ${
+                      request.hard_constraints.require_non_conductive
+                        ? "translate-x-3"
+                        : "translate-x-0"
+                    }`}
+                  />
+                </span>
+              </button>
+
+              {mode === "technical" && (
+                <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                  <ConstraintInput
+                    label="MIN E (GPa)"
+                    value={request.hard_constraints.min_youngs_modulus_gpa}
+                    placeholder="Any"
+                    onChange={(v) => updateNum("min_youngs_modulus_gpa", v)}
+                  />
+                  <ConstraintInput
+                    label="MAX ρ (g/cm³)"
+                    value={request.hard_constraints.max_density_g_cm3}
+                    placeholder="Any"
+                    step="0.1"
+                    onChange={(v) => updateNum("max_density_g_cm3", v)}
+                  />
+                  <ConstraintInput
+                    label="MIN σ_e (MS/m)"
+                    value={
+                      request.hard_constraints.min_electrical_conductivity_ms_m
+                    }
+                    placeholder="Any"
+                    step="1"
+                    onChange={(v) =>
+                      updateNum("min_electrical_conductivity_ms_m", v)
+                    }
+                  />
+                  <ConstraintInput
+                    label="MIN k (W/m·K)"
+                    value={
+                      request.hard_constraints.min_thermal_conductivity_w_mk
+                    }
+                    placeholder="Any"
+                    step="5"
+                    onChange={(v) =>
+                      updateNum("min_thermal_conductivity_w_mk", v)
+                    }
+                  />
+                  <ConstraintInput
+                    label="MIN K_Ic"
+                    value={
+                      request.hard_constraints.min_fracture_toughness_mpa_m05
+                    }
+                    placeholder="Any"
+                    step="0.5"
+                    onChange={(v) =>
+                      updateNum("min_fracture_toughness_mpa_m05", v)
+                    }
+                  />
+                  <ConstraintInput
+                    label="MIN ELONG (%)"
+                    value={request.hard_constraints.min_ductility_pct}
+                    placeholder="Any"
+                    step="0.5"
+                    onChange={(v) => updateNum("min_ductility_pct", v)}
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="font-mono-num mb-1 block text-[9.5px] font-semibold tracking-[0.05em] text-[#57585C] uppercase">
+                  Process Filter
+                </label>
+                <select
+                  value={selectedProcess}
+                  onChange={(e) => handleProcessChange(e.target.value)}
+                  className="w-full rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-2 py-1.5 text-[11px] text-[#111214] focus:border-[#111214] focus:outline-none"
+                >
+                  {PROCESS_OPTIONS.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Console Hardware Status Footer */}
+      <div className="font-mono-num flex items-center justify-between border-t border-[#D4D3CC] bg-[#E2E1DA] px-4 py-2 text-[9.5px] font-semibold tracking-[0.05em] text-[#57585C] uppercase">
+        <span>SOLVER: EULER-BERNOULLI</span>
+        <span className="text-[#111214]">READY</span>
       </div>
     </aside>
   );
@@ -594,8 +596,8 @@ function ConstraintInput({
   onChange,
 }: ConstraintInputProps) {
   return (
-    <label className="block">
-      <span className="mb-1 block text-[10.5px] font-medium text-[#52525B]">
+    <label className="block min-w-0">
+      <span className="font-mono-num mb-0.5 block truncate text-[9px] font-semibold tracking-[0.04em] text-[#57585C] uppercase">
         {label}
       </span>
       <input
@@ -604,7 +606,7 @@ function ConstraintInput({
         value={value ?? ""}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
-        className="font-mono-num h-[30px] w-full rounded-[4px] border border-[#E4E4E7] bg-white px-2 text-[11.5px] text-[#0A0A0A] placeholder:text-[#A1A1AA] focus:border-[#0A0A0A] focus:outline-none"
+        className="font-mono-num h-[28px] w-full rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-1.5 text-[11px] text-[#111214] placeholder:text-[#A1A1AA] focus:border-[#111214] focus:bg-white focus:outline-none"
       />
     </label>
   );

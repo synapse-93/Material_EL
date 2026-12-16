@@ -83,10 +83,10 @@ export function SlideOverDrawer({
     null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      {/* Subtle Apple-style light scrim */}
+    <div className="no-print fixed inset-0 z-50 flex justify-end">
+      {/* Subtle Apple-style warm charcoal scrim */}
       <div
-        className="fixed inset-0 bg-[#0A0A0A]/12 backdrop-blur-[1px]"
+        className="fixed inset-0 bg-[#111214]/25 backdrop-blur-[1px]"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -95,7 +95,7 @@ export function SlideOverDrawer({
       <div
         role="dialog"
         aria-modal="true"
-        className={`relative z-10 flex h-full w-full flex-col border-l border-[#E4E4E7] bg-white ${
+        className={`drawer-panel relative z-10 flex h-full w-full flex-col border-l border-[#D4D3CC] bg-[#F7F6F2] ${
           isWide ? "max-w-[740px]" : "max-w-[620px]"
         }`}
       >

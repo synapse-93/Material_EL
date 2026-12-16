@@ -15,3 +15,14 @@ export {
   runMaterialPrediction,
   type PresetDescriptor,
 } from "./orchestrator";
+export {
+  profileToFeaGeometry,
+  runClosedFormFea,
+  type ClosedFormEquation,
+  type ElectricalConductorTelemetry,
+  type FailureMode,
+  type FeaGeometryMode,
+  type FeaInput,
+  type FeaResult,
+  type StressStrainPoint,
+} from "./fea-mechanics";

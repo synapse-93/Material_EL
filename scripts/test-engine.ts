@@ -4,6 +4,7 @@ import {
   buildCustomRequest,
   buildPresetRequest,
   parseMaterialCatalog,
+  runClosedFormFea,
   runMaterialPrediction,
   type MaterialRecord,
 } from "../src/engine";
@@ -383,4 +384,140 @@ for (const r of jacketRes.ranked.slice(0, 3)) {
   );
 }
 
-console.log("\nALL 10 ENGINE & EDGE-CASE TESTS PASSED.");
+// ------------------------------------------------------------------
+// TEST 11: FEA Exact Beam Math (Rotor Snap Preset — CFRP vs ABS @ 135 N)
+// ------------------------------------------------------------------
+const cfrpT700 = catalog.find((m) => m.id === "cfrp_ud_t700")!;
+const absMat = catalog.find((m) => m.id === "abs_industrial")!;
+const balsaMat = catalog.find((m) => m.id === "balsa_end_grain")!;
+const ti64Mat = catalog.find((m) => m.id === "ti_6al_4v")!;
+const cu11000 = catalog.find((m) => m.id === "cu_c11000_etp")!;
+const al1350 = catalog.find((m) => m.id === "al_1350_h19")!;
+
+const feaCfrp = runClosedFormFea({
+  material: cfrpT700,
+  geometry_mode: "rotor_arm",
+  applied_load_n: 135,
+  operating_temp_c: 25,
+  wall_thickness_mm: 2.0,
+});
+const feaAbs = runClosedFormFea({
+  material: absMat,
+  geometry_mode: "rotor_arm",
+  applied_load_n: 135,
+  operating_temp_c: 25,
+  wall_thickness_mm: 2.0,
+});
+
+const expectedI = (Math.PI / 64) * (22 ** 4 - 18 ** 4);
+const expectedSigma = (135 * 240 * 11) / expectedI;
+const expectedDeltaCfrp = (135 * 240 ** 3) / (3 * (125 * 1000) * expectedI);
+
+assert.ok(Math.abs(feaCfrp.moment_of_inertia_mm4 - expectedI) < 1e-6);
+assert.ok(Math.abs(feaCfrp.max_stress_mpa - expectedSigma) < 1e-6);
+assert.ok(Math.abs(feaCfrp.max_deflection_mm - expectedDeltaCfrp) < 1e-6);
+assert.equal(feaCfrp.failure_mode, "SAFE");
+assert.ok(feaCfrp.fos > 5.0);
+assert.equal(feaAbs.failure_mode, "DUCTILE_YIELD");
+assert.ok(feaAbs.fos < 1.0);
+assert.equal(feaCfrp.stress_strain_curve.length, 40);
+console.log("\n=== TEST 11: FEA CLOSED-FORM BEAM MATH (Preset 01: Rotor Snap) ===");
+console.log(
+  `  CFRP T700S: I=${feaCfrp.moment_of_inertia_mm4.toFixed(1)}mm⁴, σ_max=${feaCfrp.max_stress_mpa.toFixed(1)}MPa, δ_max=${feaCfrp.max_deflection_mm.toFixed(2)}mm, FoS=${feaCfrp.fos.toFixed(2)}, Mode=${feaCfrp.failure_mode}`
+);
+console.log(
+  `  ABS:        σ_max=${feaAbs.max_stress_mpa.toFixed(1)}MPa, FoS=${feaAbs.fos.toFixed(2)}, Burst=${feaAbs.burst_load_n.toFixed(1)}N, Mode=${feaAbs.failure_mode}`
+);
+
+// ------------------------------------------------------------------
+// TEST 12: FEA Brittle Fracture Trigger (elongation < 5%, FoS < 1.0)
+// ------------------------------------------------------------------
+const feaBalsa = runClosedFormFea({
+  material: balsaMat,
+  geometry_mode: "rotor_arm",
+  applied_load_n: 80,
+  operating_temp_c: 25,
+  wall_thickness_mm: 2.0,
+});
+assert.equal(feaBalsa.failure_mode, "BRITTLE_FRACTURE");
+assert.ok(feaBalsa.fos < 1.0);
+console.log("\n=== TEST 12: FEA BRITTLE FRACTURE TRIGGER ===");
+console.log(
+  `  Balsa @ 80N: σ_max=${feaBalsa.max_stress_mpa.toFixed(1)}MPa vs σ_y=${balsaMat.yield_strength_mpa}MPa, ε=${balsaMat.elongation_at_break_pct}% -> ${feaBalsa.failure_mode}`
+);
+
+// ------------------------------------------------------------------
+// TEST 13: FEA Thermal Softening Trigger (Preset 02: Thermal Fail @ 185 °C)
+// ------------------------------------------------------------------
+const feaTiHot = runClosedFormFea({
+  material: ti64Mat,
+  geometry_mode: "motor_mount",
+  applied_load_n: 70,
+  operating_temp_c: 185,
+  wall_thickness_mm: 3.0,
+});
+const feaCfrpHot = runClosedFormFea({
+  material: cfrpT700,
+  geometry_mode: "motor_mount",
+  applied_load_n: 70,
+  operating_temp_c: 185,
+  wall_thickness_mm: 3.0,
+});
+assert.equal(feaTiHot.failure_mode, "SAFE");
+assert.equal(feaCfrpHot.failure_mode, "THERMAL_SOFTENING");
+console.log("\n=== TEST 13: FEA THERMAL SOFTENING (Preset 02: 185 °C Motor Mount) ===");
+console.log(
+  `  Ti-6Al-4V (T_max=${ti64Mat.max_service_temp_c}°C): FoS=${feaTiHot.fos.toFixed(2)} -> ${feaTiHot.failure_mode}`
+);
+console.log(
+  `  CFRP T700 (T_max=${cfrpT700.max_service_temp_c}°C): E_eff=${feaCfrpHot.effective_modulus_gpa.toFixed(1)}GPa -> ${feaCfrpHot.failure_mode}`
+);
+
+// ------------------------------------------------------------------
+// TEST 14: FEA 230W Cable Joule Loss vs Mass (Preset 05: Copper vs Al 1350)
+// ------------------------------------------------------------------
+const feaCuWire = runClosedFormFea({
+  material: cu11000,
+  geometry_mode: "electrical_conductor",
+  applied_load_n: 35,
+  operating_temp_c: 65,
+  wall_thickness_mm: 2.5,
+});
+const feaAlWire = runClosedFormFea({
+  material: al1350,
+  geometry_mode: "electrical_conductor",
+  applied_load_n: 35,
+  operating_temp_c: 65,
+  wall_thickness_mm: 2.5,
+});
+const feaCfrpWire = runClosedFormFea({
+  material: cfrpT700,
+  geometry_mode: "electrical_conductor",
+  applied_load_n: 35,
+  operating_temp_c: 65,
+  wall_thickness_mm: 2.5,
+});
+assert.ok(feaCuWire.electrical && feaAlWire.electrical && feaCfrpWire.electrical);
+assert.ok(
+  feaCuWire.electrical.joule_loss_w < feaAlWire.electrical.joule_loss_w,
+  "Copper C11000 must beat Al 1350 on Joule power loss"
+);
+assert.ok(
+  feaAlWire.mass_g < feaCuWire.mass_g,
+  "Aluminum 1350 must beat Copper C11000 on mass"
+);
+assert.equal(feaCuWire.failure_mode, "SAFE");
+assert.equal(feaAlWire.failure_mode, "SAFE");
+assert.equal(feaCfrpWire.failure_mode, "THERMAL_SOFTENING");
+console.log("\n=== TEST 14: FEA 230W CABLE JOULE LOSS & MASS (Preset 05) ===");
+console.log(
+  `  Copper C11000: R=${(feaCuWire.electrical.resistance_ohm * 1000).toFixed(2)}mΩ, P_loss=${feaCuWire.electrical.joule_loss_w.toFixed(2)}W/m, Mass=${feaCuWire.mass_g.toFixed(1)}g/m, Mode=${feaCuWire.failure_mode}`
+);
+console.log(
+  `  Al 1350-H19:   R=${(feaAlWire.electrical.resistance_ohm * 1000).toFixed(2)}mΩ, P_loss=${feaAlWire.electrical.joule_loss_w.toFixed(2)}W/m, Mass=${feaAlWire.mass_g.toFixed(1)}g/m, Mode=${feaAlWire.failure_mode}`
+);
+console.log(
+  `  CFRP T700S:    R=${feaCfrpWire.electrical.resistance_ohm.toFixed(2)}Ω, P_loss=${feaCfrpWire.electrical.joule_loss_w.toFixed(1)}W/m -> ${feaCfrpWire.failure_mode}`
+);
+
+console.log("\nALL 14 ENGINE, FEA MECHANICS & EDGE-CASE TESTS PASSED.");

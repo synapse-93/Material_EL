@@ -56,16 +56,26 @@ async function generateGeminiJson(params: {
   const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
 
   const invoke = async (model: string) => {
-    const res = await ai.models.generateContent({
-      model,
-      contents: params.contents,
-      config: {
-        systemInstruction: params.systemInstruction,
-        responseMimeType: "application/json",
-        responseJsonSchema: params.responseJsonSchema,
-        temperature: params.temperature,
-      },
+    const timeoutMs = 2500;
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      setTimeout(
+        () => reject(new Error(`Gemini timeout after ${timeoutMs}ms`)),
+        timeoutMs
+      );
     });
+    const res = await Promise.race([
+      ai.models.generateContent({
+        model,
+        contents: params.contents,
+        config: {
+          systemInstruction: params.systemInstruction,
+          responseMimeType: "application/json",
+          responseJsonSchema: params.responseJsonSchema,
+          temperature: params.temperature,
+        },
+      }),
+      timeoutPromise,
+    ]);
     if (!res.text) {
       throw new Error(`Empty response text from model "${model}"`);
     }

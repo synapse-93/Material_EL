@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-16T13:53:47.994Z",
+        "reason": "user confirmed: prompt explicitly mandated warm machined drafting-paper anodized-stone chassis (#F2F1EC) for Dieter Rams / Teenage Engineering aerospace test-rig aesthetic"
+      }
+    ]
+  }
+}

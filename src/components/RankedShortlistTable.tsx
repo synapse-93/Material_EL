@@ -1,19 +1,29 @@
 import { useState } from "react";
 import { ArrowRight, SlidersHorizontal } from "lucide-react";
-import type {
-  AshbyDescriptor,
-  HardConstraints,
-  RankedMaterial,
-  RelaxationSuggestion,
+import {
+  runClosedFormFea,
+  type AshbyDescriptor,
+  type FeaGeometryMode,
+  type HardConstraints,
+  type RankedMaterial,
+  type RelaxationSuggestion,
 } from "../engine";
 
 interface RankedShortlistTableProps {
   ranked: RankedMaterial[];
   ashby: AshbyDescriptor;
+  geometryMode: FeaGeometryMode;
+  appliedLoadN: number;
+  operatingTempC: number;
+  wallThicknessMm: number;
+  bayAId: string;
+  bayBId: string;
   relaxationSuggestions: RelaxationSuggestion[];
   compareIds: string[];
   onToggleCompare: (materialId: string) => void;
   onInspectMaterial: (materialId: string) => void;
+  onAssignBayA: (materialId: string) => void;
+  onAssignBayB: (materialId: string) => void;
   onApplyRelaxation: (patch: Partial<HardConstraints>) => void;
   onOpenDisqualified: () => void;
 }
@@ -21,87 +31,88 @@ interface RankedShortlistTableProps {
 export function RankedShortlistTable({
   ranked,
   ashby,
+  geometryMode,
+  appliedLoadN,
+  operatingTempC,
+  wallThicknessMm,
+  bayAId,
+  bayBId,
   relaxationSuggestions,
   compareIds,
   onToggleCompare,
   onInspectMaterial,
+  onAssignBayA,
+  onAssignBayB,
   onApplyRelaxation,
   onOpenDisqualified,
 }: RankedShortlistTableProps) {
   const [showAll, setShowAll] = useState(false);
-  const visibleRows = showAll ? ranked : ranked.slice(0, 5);
+  const visibleRows = showAll ? ranked : ranked.slice(0, 6);
 
   return (
-    <section className="space-y-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-[18px] font-semibold tracking-[-0.02em] text-[#0A0A0A]">
-          Ranked Shortlist
-        </h2>
-        <div className="flex items-center gap-3">
-          <span className="font-mono-num text-[11.5px] text-[#71717A]">
-            TOPSIS Multi-Criteria Ranking · {visibleRows.length} of{" "}
-            {ranked.length} shown
-          </span>
-          {ranked.length > 5 && (
-            <button
-              type="button"
-              onClick={() => setShowAll((prev) => !prev)}
-              className="text-[12px] font-medium text-[#0A0A0A] underline decoration-[#D4D4D8] underline-offset-4 hover:decoration-[#0A0A0A]"
-            >
-              {showAll ? "Show Top 5" : `Show All (${ranked.length})`}
-            </button>
-          )}
+    <section className="flex flex-col rounded-[4px] border border-[#D4D3CC] bg-[#F7F6F2] p-4">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2 border-b border-[#D4D3CC] pb-2.5">
+        <div>
+          <h2 className="font-display text-[14px] font-bold tracking-[0.02em] text-[#111214] uppercase">
+            TOPSIS Ranked Material Shortlist
+          </h2>
+          <p className="font-mono-num text-[10.5px] text-[#57585C]">
+            Click Bay A / Bay B to load any material directly into the 3D FEA
+            chamber · {visibleRows.length} of {ranked.length} shown
+          </p>
         </div>
+        {ranked.length > 6 && (
+          <button
+            type="button"
+            onClick={() => setShowAll((prev) => !prev)}
+            className="font-mono-num text-[11px] font-semibold text-[#FF4D00] underline decoration-[#FF4D00]/40 underline-offset-4 hover:decoration-[#FF4D00]"
+          >
+            {showAll ? "Show Top 6" : `Show All (${ranked.length})`}
+          </button>
+        )}
       </div>
 
-      {/* Zero-Survivor Safe Relaxation Banner */}
+      {/* Zero-Survivor Safety Gate */}
       {ranked.length === 0 ? (
-        <div className="rounded-[4px] border border-[#0A0A0A] bg-[#FAFAFA] p-6">
-          <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="rounded-[3px] border border-[#FF4D00] bg-[#FFF7F4] p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
-              <div className="font-mono-num inline-flex items-center gap-1.5 text-[10.5px] font-semibold tracking-[0.06em] text-[#0A0A0A] uppercase">
+              <div className="font-mono-num inline-flex items-center gap-1.5 text-[10px] font-bold tracking-[0.06em] text-[#FF4D00] uppercase">
                 <SlidersHorizontal className="h-3.5 w-3.5" />
-                Zero-Survivor Safety Gate · Relax Constraints
+                Zero-Survivor Safety Gate
               </div>
-              <h3 className="text-[15px] font-semibold text-[#0A0A0A]">
-                0 materials satisfied all active hard constraints.
-              </h3>
-              <p className="text-[12.5px] text-[#52525B]">
-                Apply a single-constraint relaxation below to restore feasible
-                candidates, or inspect exact rejection rules.
+              <p className="text-[13px] font-semibold text-[#111214]">
+                0 materials passed all active hard constraints.
               </p>
             </div>
             <button
               type="button"
               onClick={onOpenDisqualified}
-              className="rounded-[4px] border border-[#E4E4E7] bg-white px-3 py-1.5 text-[12px] font-medium text-[#0A0A0A] hover:border-[#0A0A0A]"
+              className="font-mono-num rounded-[3px] border border-[#111214] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#111214] hover:bg-[#EAE9E3]"
             >
-              View Disqualified Reasons →
+              Inspect Rejections →
             </button>
           </div>
 
           {relaxationSuggestions.length > 0 && (
-            <div className="mt-4 divide-y divide-[#E4E4E7] border-t border-[#E4E4E7]">
-              {relaxationSuggestions.slice(0, 4).map((sug) => (
+            <div className="mt-3 divide-y divide-[#D4D3CC] border-t border-[#D4D3CC]">
+              {relaxationSuggestions.slice(0, 3).map((sug) => (
                 <div
                   key={sug.constraint_key}
-                  className="flex flex-wrap items-center justify-between gap-3 py-3"
+                  className="flex flex-wrap items-center justify-between gap-2 py-2.5"
                 >
                   <div>
-                    <div className="text-[12.5px] font-medium text-[#0A0A0A]">
+                    <div className="text-[12px] font-semibold text-[#111214]">
                       {sug.label}
-                      <span className="font-mono-num ml-2 text-[11px] font-normal text-[#71717A]">
-                        eliminated {sug.eliminated_count} materials
-                      </span>
                     </div>
-                    <p className="text-[12px] text-[#52525B]">
+                    <div className="font-mono-num text-[11px] text-[#57585C]">
                       {sug.action_description}
-                    </p>
+                    </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => onApplyRelaxation(sug.suggested_patch)}
-                    className="rounded-[4px] bg-[#0A0A0A] px-3 py-1.5 text-[11.5px] font-medium text-white transition hover:bg-[#27272A]"
+                    className="font-mono-num rounded-[3px] bg-[#111214] px-2.5 py-1 text-[10.5px] font-semibold text-[#F2F1EC] hover:bg-[#FF4D00] active:scale-95"
                   >
                     Relax {sug.label.split(" (")[0]}
                   </button>
@@ -114,108 +125,153 @@ export function RankedShortlistTable({
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left">
             <thead>
-              <tr className="border-y border-[#E4E4E7] bg-[#F7F7F8] font-mono-num text-[10.5px] font-medium tracking-[0.06em] text-[#71717A] uppercase">
-                <th className="w-9 py-2.5 pl-3 pr-1" aria-label="Compare" />
-                <th className="w-14 py-2.5 px-2">Rank</th>
-                <th className="py-2.5 px-3">Material &amp; Family</th>
-                <th className="w-48 py-2.5 px-3">TOPSIS Score (C_i)</th>
-                <th className="py-2.5 px-3 text-right">
-                  Ashby ({ashby.unit_string.split(" ")[0]})
+              <tr className="border-b border-[#D4D3CC] font-mono-num text-[9.5px] font-semibold tracking-[0.06em] text-[#57585C] uppercase">
+                <th className="w-7 py-2 pr-1" aria-label="Compare" />
+                <th className="w-10 py-2 px-1">Rank</th>
+                <th className="py-2 px-2">Material</th>
+                <th className="w-28 py-2 px-2">TOPSIS</th>
+                <th className="py-2 px-2 text-right">
+                  {ashby.unit_string.split(" ")[0]}
                 </th>
-                <th className="py-2.5 px-3 text-right">Cost (₹/kg)</th>
-                <th className="py-2.5 px-3 text-right">Density (g/cm³)</th>
-                <th className="w-24 py-2.5 pl-3 pr-2 text-right">Action</th>
+                <th className="py-2 px-2 text-right">FoS</th>
+                <th className="py-2 px-2 text-right">₹/kg</th>
+                <th className="py-2 pl-2 text-right">Chamber / Data</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E4E4E7] border-b border-[#E4E4E7]">
+            <tbody className="divide-y divide-[#E2E1DA] text-[12px]">
               {visibleRows.map((row) => {
                 const m = row.material;
                 const checked = compareIds.includes(m.id);
                 const disableCheck = !checked && compareIds.length >= 3;
-                const rankStr = `#${String(row.rank).padStart(2, "0")}`;
+                const isBayA = bayAId === m.id;
+                const isBayB = bayBId === m.id;
+
+                // Instant closed-form FoS readout at current bench load/temp
+                const quickFea = runClosedFormFea({
+                  material: m,
+                  geometry_mode: geometryMode,
+                  applied_load_n: appliedLoadN,
+                  operating_temp_c: operatingTempC,
+                  wall_thickness_mm: wallThicknessMm,
+                });
 
                 return (
                   <tr
                     key={m.id}
-                    className="group transition hover:bg-[#FAFAFA]"
+                    className="transition hover:bg-[#EAE9E3]/70"
                   >
-                    <td className="py-4 pl-3 pr-1 align-middle">
+                    <td className="py-2.5 pr-1 align-middle">
                       <input
                         type="checkbox"
                         checked={checked}
                         disabled={disableCheck}
                         onChange={() => onToggleCompare(m.id)}
-                        title={
-                          disableCheck
-                            ? "Maximum 3 materials can be compared side by side"
-                            : "Select for side-by-side comparison"
-                        }
-                        className="h-3.5 w-3.5 cursor-pointer accent-[#0A0A0A] disabled:cursor-not-allowed disabled:opacity-40"
+                        className="h-3.5 w-3.5 cursor-pointer accent-[#FF4D00] disabled:cursor-not-allowed disabled:opacity-40"
                       />
                     </td>
 
-                    <td className="font-mono-num py-4 px-2 align-middle text-[12.5px] font-semibold text-[#0A0A0A]">
-                      {rankStr}
+                    <td className="font-mono-num py-2.5 px-1 align-middle text-[11.5px] font-bold">
+                      <span
+                        className={
+                          row.rank === 1 ? "text-[#FF4D00]" : "text-[#111214]"
+                        }
+                      >
+                        #{String(row.rank).padStart(2, "0")}
+                      </span>
                     </td>
 
-                    <td className="py-4 px-3 align-middle">
-                      <div className="text-[13.5px] font-medium text-[#0A0A0A]">
+                    <td className="py-2.5 px-2 align-middle">
+                      <div className="font-medium text-[#111214] leading-tight">
                         {m.name}
                       </div>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                        <span className="font-mono-num rounded-[3px] border border-[#E4E4E7] bg-[#F7F7F8] px-1.5 py-0.5 text-[10px] text-[#52525B]">
+                      <div className="mt-1 flex flex-wrap items-center gap-1">
+                        <span className="font-mono-num rounded-[2px] border border-[#D4D3CC] bg-[#EAE9E3] px-1 py-0.2 text-[9px] text-[#57585C]">
                           {m.category}
                         </span>
                         {row.is_pareto_optimal && (
-                          <span className="font-mono-num rounded-[3px] border border-[#0A0A0A] bg-white px-1.5 py-0.5 text-[10px] font-medium text-[#0A0A0A]">
-                            Pareto
+                          <span className="font-mono-num rounded-[2px] border border-[#FF4D00]/60 bg-[#FF4D00]/10 px-1 py-0.2 text-[9px] font-semibold text-[#C23B00]">
+                            PARETO
                           </span>
                         )}
                         {!m.is_electrically_conductive && (
-                          <span className="font-mono-num rounded-[3px] border border-[#E4E4E7] bg-white px-1.5 py-0.5 text-[10px] text-[#52525B]">
-                            RF-Safe
+                          <span className="font-mono-num rounded-[2px] border border-[#D4D3CC] bg-white px-1 py-0.2 text-[9px] text-[#57585C]">
+                            RF-OK
                           </span>
                         )}
                       </div>
                     </td>
 
-                    <td className="py-4 px-3 align-middle">
-                      <div className="flex items-center gap-2.5">
-                        <span className="font-mono-num w-14 text-[13px] font-semibold text-[#0A0A0A]">
-                          {row.topsis_score.toFixed(4)}
-                        </span>
-                        <div className="h-[4px] flex-1 overflow-hidden rounded-[2px] bg-[#E4E4E7]">
-                          <div
-                            className="h-full bg-[#0A0A0A]"
-                            style={{
-                              width: `${Math.max(4, Math.round(row.topsis_score * 100))}%`,
-                            }}
-                          />
-                        </div>
+                    <td className="py-2.5 px-2 align-middle">
+                      <div className="font-mono-num text-[11.5px] font-semibold text-[#111214]">
+                        {row.topsis_score.toFixed(3)}
+                      </div>
+                      <div className="mt-1 h-[3px] w-full overflow-hidden rounded-[1px] bg-[#D4D3CC]">
+                        <div
+                          className={
+                            row.rank === 1 ? "h-full bg-[#FF4D00]" : "h-full bg-[#111214]"
+                          }
+                          style={{
+                            width: `${Math.max(5, Math.round(row.topsis_score * 100))}%`,
+                          }}
+                        />
                       </div>
                     </td>
 
-                    <td className="font-mono-num py-4 px-3 text-right align-middle text-[13px] font-medium text-[#0A0A0A]">
+                    <td className="font-mono-num py-2.5 px-2 text-right align-middle text-[11.5px] font-medium text-[#111214]">
                       {row.ashby_index.toFixed(2)}
                     </td>
 
-                    <td className="font-mono-num py-4 px-3 text-right align-middle text-[13px] text-[#0A0A0A]">
+                    <td className="font-mono-num py-2.5 px-2 text-right align-middle text-[11.5px] font-bold">
+                      <span
+                        className={
+                          quickFea.failure_mode !== "SAFE"
+                            ? "text-[#DC2626]"
+                            : quickFea.fos < 1.5
+                              ? "text-[#D97706]"
+                              : "text-[#059669]"
+                        }
+                      >
+                        {quickFea.fos >= 99 ? "99+" : quickFea.fos.toFixed(2)}
+                      </span>
+                    </td>
+
+                    <td className="font-mono-num py-2.5 px-2 text-right align-middle text-[11.5px] text-[#111214]">
                       ₹{m.cost_inr_per_kg.toLocaleString("en-IN")}
                     </td>
 
-                    <td className="font-mono-num py-4 px-3 text-right align-middle text-[13px] text-[#52525B]">
-                      {m.density_g_cm3.toFixed(2)}
-                    </td>
-
-                    <td className="py-4 pl-3 pr-2 text-right align-middle">
-                      <button
-                        type="button"
-                        onClick={() => onInspectMaterial(m.id)}
-                        className="inline-flex items-center gap-1 text-[12px] font-medium text-[#52525B] transition hover:text-[#0A0A0A]"
-                      >
-                        Inspect
-                        <ArrowRight className="h-3 w-3" />
-                      </button>
+                    <td className="py-2.5 pl-2 text-right align-middle">
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => onAssignBayA(m.id)}
+                          className={`font-mono-num rounded-[2px] border px-1.5 py-0.5 text-[10px] font-semibold transition active:scale-95 ${
+                            isBayA
+                              ? "border-[#111214] bg-[#111214] text-[#F2F1EC]"
+                              : "border-[#D4D3CC] bg-white text-[#111214] hover:border-[#111214]"
+                          }`}
+                        >
+                          Bay A
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onAssignBayB(m.id)}
+                          className={`font-mono-num rounded-[2px] border px-1.5 py-0.5 text-[10px] font-semibold transition active:scale-95 ${
+                            isBayB
+                              ? "border-[#FF4D00] bg-[#FF4D00] text-white"
+                              : "border-[#D4D3CC] bg-white text-[#57585C] hover:border-[#111214] hover:text-[#111214]"
+                          }`}
+                        >
+                          Bay B
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onInspectMaterial(m.id)}
+                          title="Inspect full material datasheet"
+                          className="ml-0.5 inline-flex items-center text-[#57585C] hover:text-[#111214]"
+                        >
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );

@@ -16,13 +16,13 @@ export function GroundedBriefing({
   onRefresh,
 }: GroundedBriefingProps) {
   return (
-    <section className="space-y-5 border-t border-[#E4E4E7] pt-8">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-[18px] font-semibold tracking-[-0.02em] text-[#0A0A0A]">
+    <section className="rounded-[4px] border border-[#D4D3CC] bg-[#F7F6F2] p-4">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#D4D3CC] pb-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2 className="font-display text-[14px] font-bold tracking-[0.02em] text-[#111214] uppercase">
             Grounded Engineering Briefing
           </h2>
-          <span className="font-mono-num rounded-[4px] border border-[#E4E4E7] bg-[#F7F7F8] px-2 py-0.5 text-[10px] tracking-[0.04em] text-[#71717A] uppercase">
+          <span className="font-mono-num rounded-[3px] border border-[#D4D3CC] bg-[#EAE9E3] px-2 py-0.5 text-[9.5px] tracking-[0.04em] text-[#57585C] uppercase">
             Derived from Deterministic Engine JSON · #{trace.input_hash}
           </span>
         </div>
@@ -31,7 +31,7 @@ export function GroundedBriefing({
           type="button"
           onClick={onRefresh}
           disabled={isLoading}
-          className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#E4E4E7] bg-white px-2.5 py-1 text-[11.5px] font-medium text-[#52525B] transition hover:border-[#0A0A0A] hover:text-[#0A0A0A] disabled:opacity-50"
+          className="font-mono-num inline-flex items-center gap-1.5 rounded-[3px] border border-[#D4D3CC] bg-white px-2.5 py-1 text-[10.5px] font-semibold text-[#57585C] uppercase transition hover:border-[#111214] hover:text-[#111214] active:scale-[0.97] disabled:opacity-50"
         >
           <RefreshCw
             className={`h-3 w-3 ${isLoading ? "animate-spin" : ""}`}
@@ -41,34 +41,33 @@ export function GroundedBriefing({
       </div>
 
       {isLoading && !briefing ? (
-        <div className="font-mono-num py-4 text-[12px] text-[#71717A]">
-          Synthesizing strictly grounded trade-off briefing from deterministic
-          engine output...
+        <div className="font-mono-num py-3 text-[11.5px] text-[#57585C]">
+          Synthesizing grounded trade-off briefing from deterministic engine output...
         </div>
       ) : briefing ? (
-        <div className="grid grid-cols-1 gap-8 border-t border-[#E4E4E7] pt-6 md:grid-cols-2 md:gap-0 md:divide-x md:divide-[#E4E4E7]">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-0 md:divide-x md:divide-[#D4D3CC]">
           {/* Left Column: Why #1 Won & Key Trade-Offs */}
-          <div className="space-y-3 md:pr-8">
-            <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-[#0A0A0A]">
+          <div className="space-y-2.5 md:pr-6">
+            <h3 className="font-mono-num text-[11px] font-bold tracking-[0.05em] text-[#111214] uppercase">
               Why #1 Won &amp; Key Trade-Offs
             </h3>
-            <p className="text-[13px] font-medium text-[#0A0A0A]">
+            <p className="text-[13px] font-semibold text-[#111214]">
               {briefing.headline}
             </p>
-            <p className="text-[13px] leading-[1.6] text-[#52525B]">
+            <p className="text-[12.5px] leading-[1.6] text-[#57585C]">
               {briefing.winner_verdict}
             </p>
-            <p className="text-[13px] leading-[1.6] text-[#52525B]">
+            <p className="text-[12.5px] leading-[1.6] text-[#57585C]">
               {briefing.runner_up_comparison}
             </p>
-            <div className="border-t border-[#E4E4E7] pt-3 text-[12px] leading-[1.55] text-[#71717A]">
-              <span className="font-semibold text-[#0A0A0A]">
+            <div className="border-t border-[#D4D3CC] pt-2.5 text-[11.5px] leading-[1.55] text-[#57585C]">
+              <span className="font-semibold text-[#111214]">
                 Single-Axis Extremes:{" "}
               </span>
               {briefing.category_insight}
             </div>
-            <div className="text-[12px] leading-[1.55] text-[#71717A]">
-              <span className="font-semibold text-[#0A0A0A]">
+            <div className="text-[11.5px] leading-[1.55] text-[#57585C]">
+              <span className="font-semibold text-[#111214]">
                 Screening Summary:{" "}
               </span>
               {briefing.disqualification_note}
@@ -76,15 +75,15 @@ export function GroundedBriefing({
           </div>
 
           {/* Right Column: Verified Pitfalls & 3-Point Validation Checklist */}
-          <div className="space-y-4 md:pl-8">
-            <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-[#0A0A0A]">
+          <div className="space-y-3 md:pl-6">
+            <h3 className="font-mono-num text-[11px] font-bold tracking-[0.05em] text-[#111214] uppercase">
               Verified Pitfalls &amp; 3-Point Validation Checklist
             </h3>
 
-            <ul className="space-y-2.5 text-[12.5px] leading-[1.55] text-[#52525B]">
+            <ul className="space-y-2 text-[12px] leading-[1.55] text-[#57585C]">
               {briefing.pitfall_warnings.map((warning, i) => (
                 <li key={i} className="flex items-start gap-2">
-                  <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-[#0A0A0A]" />
+                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-[1px] bg-[#FF4D00]" />
                   <span>{warning}</span>
                 </li>
               ))}
@@ -92,13 +91,13 @@ export function GroundedBriefing({
 
             {briefing.validation_checklist &&
               briefing.validation_checklist.length > 0 && (
-                <ol className="space-y-2 border-t border-[#E4E4E7] pt-4">
+                <ol className="space-y-2 border-t border-[#D4D3CC] pt-3">
                   {briefing.validation_checklist.map((item, idx) => (
                     <li
                       key={idx}
-                      className="flex items-baseline gap-2.5 text-[12px] leading-[1.5] text-[#0A0A0A]"
+                      className="flex items-baseline gap-2 text-[12px] leading-[1.5] text-[#111214]"
                     >
-                      <span className="font-mono-num shrink-0 text-[11px] font-semibold text-[#71717A]">
+                      <span className="font-mono-num shrink-0 text-[10.5px] font-bold text-[#FF4D00]">
                         {String(idx + 1).padStart(2, "0")}.
                       </span>
                       <span>{item}</span>

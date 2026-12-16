@@ -2,59 +2,170 @@
 
 @layer base {
   :root {
-    --bg-canvas: #ffffff;
-    --bg-rail: #fafafa;
-    --bg-surface: #f7f7f8;
-    --bg-hover: #f4f4f5;
-    --ink-primary: #0a0a0a;
-    --ink-secondary: #52525b;
-    --ink-muted: #71717a;
-    --border-hairline: #e4e4e7;
-    --border-strong: #0a0a0a;
-    --font-sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+    --bg-chassis: #f2f1ec;
+    --bg-console: #eae9e3;
+    --bg-recessed: #e9e8e2;
+    --bg-chamber: #0f1114;
+    --ink-primary: #111214;
+    --ink-muted: #57585c;
+    --border-machined: #d4d3cc;
+    --accent-orange: #ff4d00;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+    --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+    --font-sans: "Inter", system-ui, -apple-system, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   }
 
   body {
     font-family: var(--font-sans);
-    background-color: var(--bg-canvas);
+    background-color: var(--bg-chassis);
     color: var(--ink-primary);
+  }
+
+  .font-display {
+    font-family: var(--font-display);
   }
 
   .font-mono-num {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
   }
+
+  /* Custom subtle machined scrollbars */
+  ::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #e9e8e2;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #b8b7af;
+    border-radius: 2px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #57585c;
+  }
 }
 
-/* Monochrome editorial range slider */
-input[type="range"].mono-slider {
+/* Subtle engineering micro-dot drafting paper grid */
+.drafting-dot-grid {
+  background-color: #f2f1ec;
+  background-image: radial-gradient(#cfcec6 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+/* Tactile Dieter Rams / Teenage Engineering calibrated hardware slider */
+input[type="range"].hardware-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 2px;
-  border-radius: 9999px;
-  background: #d4d4d8;
+  height: 4px;
+  border-radius: 1px;
+  background: #c7c6be;
   outline: none;
+  cursor: pointer;
 }
 
-input[type="range"].mono-slider::-webkit-slider-thumb {
+input[type="range"].hardware-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 12px;
-  height: 12px;
-  border-radius: 9999px;
-  background: #0a0a0a;
-  border: 2px solid #ffffff;
-  box-shadow: 0 0 0 1px #0a0a0a;
+  width: 11px;
+  height: 18px;
+  border-radius: 2px;
+  background: #ff4d00;
+  border: 1.5px solid #111214;
+  cursor: pointer;
+  transition: transform 140ms var(--ease-out), background-color 140ms ease;
+}
+
+input[type="range"].hardware-slider:active::-webkit-slider-thumb {
+  transform: scale(0.93);
+  background: #e04400;
+}
+
+input[type="range"].hardware-slider::-moz-range-thumb {
+  width: 11px;
+  height: 18px;
+  border-radius: 2px;
+  background: #ff4d00;
+  border: 1.5px solid #111214;
+  cursor: pointer;
+  transition: transform 140ms var(--ease-out), background-color 140ms ease;
+}
+
+/* Dark console weight slider variant (dark thumb + orange top accent) */
+input[type="range"].console-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 3px;
+  border-radius: 1px;
+  background: #c7c6be;
+  outline: none;
   cursor: pointer;
 }
 
-input[type="range"].mono-slider::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
-  border-radius: 9999px;
-  background: #0a0a0a;
-  border: 2px solid #ffffff;
-  box-shadow: 0 0 0 1px #0a0a0a;
+input[type="range"].console-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 10px;
+  height: 16px;
+  border-radius: 2px;
+  background: #111214;
+  border: 1.5px solid #ff4d00;
   cursor: pointer;
+  transition: transform 140ms var(--ease-out);
+}
+
+input[type="range"].console-slider:active::-webkit-slider-thumb {
+  transform: scale(0.92);
+}
+
+input[type="range"].console-slider::-moz-range-thumb {
+  width: 10px;
+  height: 16px;
+  border-radius: 2px;
+  background: #111214;
+  border: 1.5px solid #ff4d00;
+  cursor: pointer;
+}
+
+/* Drawer crisp slide-in transition */
+.drawer-panel {
+  transition: transform 260ms var(--ease-drawer), opacity 200ms var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer-panel,
+  input[type="range"].hardware-slider::-webkit-slider-thumb,
+  input[type="range"].console-slider::-webkit-slider-thumb {
+    transition: none;
+  }
+}
+
+/* Clean 1-Page Print Validation Dossier (@media print) */
+.print-only {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #111214 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
 }

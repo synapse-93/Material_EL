@@ -116,21 +116,20 @@ export function AshbyParetoChart({
       : [0, Math.ceil(maxCost * 1.08)];
 
   return (
-    <section className="space-y-4 border-t border-[#E4E4E7] pt-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section className="flex flex-col rounded-[4px] border border-[#D4D3CC] bg-[#F7F6F2] p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#D4D3CC] pb-2.5">
         <div>
-          <h2 className="text-[18px] font-semibold tracking-[-0.02em] text-[#0A0A0A]">
-            Ashby / Pareto Trade-Off Map
+          <h2 className="font-display text-[14px] font-bold tracking-[0.02em] text-[#111214] uppercase">
+            2D Cost vs. Ashby Pareto Map
           </h2>
-          <p className="font-mono-num mt-0.5 text-[11px] text-[#71717A]">
-            Y: {ashby.formula_string} [{ashby.unit_string}] · X: Material Cost
-            (₹/kg) · Upper-Left = Optimal
+          <p className="font-mono-num text-[10.5px] text-[#57585C]">
+            Y: {ashby.formula_string} [{ashby.unit_string}] · X: Cost (₹/kg)
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4">
-          {/* Monochrome Shape Legend */}
-          <div className="font-mono-num hidden flex-wrap items-center gap-3 text-[11px] text-[#52525B] md:flex">
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Monochrome Shape Legend + Safety Orange Pareto Line */}
+          <div className="font-mono-num hidden flex-wrap items-center gap-2.5 text-[10px] text-[#57585C] xl:flex">
             {FAMILIES.map((fam) => (
               <span key={fam} className="inline-flex items-center gap-1">
                 <span style={{ color: FAMILY_STYLE[fam].fill }}>
@@ -139,21 +138,21 @@ export function AshbyParetoChart({
                 <span>{fam}</span>
               </span>
             ))}
-            <span className="inline-flex items-center gap-1.5 text-[#0A0A0A]">
-              <span className="inline-block w-4 border-t-[1.5px] border-dashed border-[#0A0A0A]" />
-              Pareto Frontier
+            <span className="inline-flex items-center gap-1.5 font-semibold text-[#FF4D00]">
+              <span className="inline-block w-3.5 border-t-[2px] border-dashed border-[#FF4D00]" />
+              PARETO
             </span>
           </div>
 
           {/* Linear X | Log X Segmented Toggle */}
-          <div className="inline-flex rounded-[4px] border border-[#E4E4E7] bg-[#F7F7F8] p-0.5 font-mono-num text-[11px]">
+          <div className="inline-flex rounded-[3px] border border-[#D4D3CC] bg-[#E9E8E2] p-0.5 font-mono-num text-[10px]">
             <button
               type="button"
               onClick={() => setXScale("linear")}
-              className={`rounded-[3px] px-2.5 py-1 transition ${
+              className={`rounded-[2px] px-2 py-0.5 transition ${
                 xScale === "linear"
-                  ? "bg-white font-semibold text-[#0A0A0A] shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
-                  : "text-[#71717A] hover:text-[#0A0A0A]"
+                  ? "bg-[#111214] font-semibold text-[#F2F1EC]"
+                  : "text-[#57585C] hover:text-[#111214]"
               }`}
             >
               Linear X
@@ -161,10 +160,10 @@ export function AshbyParetoChart({
             <button
               type="button"
               onClick={() => setXScale("log")}
-              className={`rounded-[3px] px-2.5 py-1 transition ${
+              className={`rounded-[2px] px-2 py-0.5 transition ${
                 xScale === "log"
-                  ? "bg-white font-semibold text-[#0A0A0A] shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
-                  : "text-[#71717A] hover:text-[#0A0A0A]"
+                  ? "bg-[#111214] font-semibold text-[#F2F1EC]"
+                  : "text-[#57585C] hover:text-[#111214]"
               }`}
             >
               Log X
@@ -174,12 +173,11 @@ export function AshbyParetoChart({
       </div>
 
       {ranked.length === 0 ? (
-        <div className="flex h-[320px] items-center justify-center rounded-[4px] border border-[#E4E4E7] bg-[#FAFAFA] text-[12.5px] text-[#71717A]">
-          No passing materials to plot. Relax a hard constraint above to
-          populate the Pareto frontier.
+        <div className="flex h-[320px] items-center justify-center rounded-[3px] border border-[#D4D3CC] bg-[#F2F1EC] text-[12px] text-[#57585C]">
+          No passing materials to plot.
         </div>
       ) : (
-        <div className="h-[380px] w-full rounded-[4px] border border-[#E4E4E7] bg-white p-3">
+        <div className="h-[340px] w-full rounded-[3px] border border-[#D4D3CC] bg-[#FDFCFA] p-2">
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart
               margin={{ top: 18, right: 28, bottom: 26, left: 16 }}
@@ -243,14 +241,14 @@ export function AshbyParetoChart({
                 content={<MonochromeSpecTooltip unit={ashby.unit_string} />}
               />
 
-              {/* Dashed Monochrome Pareto Frontier Line */}
+              {/* Dashed Safety Orange Pareto Frontier Line */}
               {paretoPoints.length >= 2 && (
                 <Line
                   data={paretoPoints}
                   type="linear"
                   dataKey="ashby"
-                  stroke="#0A0A0A"
-                  strokeWidth={1.5}
+                  stroke="#FF4D00"
+                  strokeWidth={2}
                   strokeDasharray="4 3"
                   dot={false}
                   activeDot={false}
@@ -295,9 +293,9 @@ export function AshbyParetoChart({
                               cy={cy}
                               r={p.rank === 1 ? 9.5 : 8}
                               fill="none"
-                              stroke="#0A0A0A"
-                              strokeWidth={p.rank === 1 ? 1.5 : 1}
-                              strokeOpacity={p.rank === 1 ? 1 : 0.45}
+                              stroke="#FF4D00"
+                              strokeWidth={p.rank === 1 ? 1.8 : 1.2}
+                              strokeOpacity={p.rank === 1 ? 1 : 0.7}
                             />
                           )}
                           {p.category === "Composites" && (

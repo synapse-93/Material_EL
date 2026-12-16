@@ -3,31 +3,31 @@
 > Keep strictly under **120 lines**. Update at the end of every phase or session.
 
 ## Current Phase
-- **Phase 3: Live Gemini Fix, 48-Material Electrical/Thermal Catalog & General-Purpose Parser — COMPLETE**
+- **Phase 4: Tactile Aerospace Test-Rig UI + 60 FPS Three.js Dual-Bay 3D FEA Stress Lab — COMPLETE**
 
 ## Completed
-- **Root-Cause Fix for Silent Gemini Fallback (`server/index.ts`)**:
-  - Diagnosed exact API error: `404 NOT_FOUND` (`models/gemini-2.5-flash is no longer available to new users; use models/gemini-3.5-flash-lite`).
-  - Defaulted live model to `gemini-3.5-flash-lite` with automatic 404 recovery if `.env` specifies a deprecated model (`activeGeminiModel` updates dynamically for `/api/health` and the UI pill).
-  - Never swallows Gemini errors: both `/api/parse-mission` and `/api/explain-tradeoffs` return `ai_status: "live" | "fallback_error" | "offline"`, `model_used`, and `parse_error` (surfaced in `ControlRail` under `Analyze ->`).
-- **Expanded 48-Material Verified Catalog (`src/data/materials.json`) & Engine (`src/engine/`)**:
-  - Added verified `electrical_conductivity_ms_m` (MS/m) and `thermal_conductivity_w_mk` (W/m·K) to all 40 existing materials plus 8 new materials: `Copper C11000 (ETP)`, `Copper C10100 (OFHC)`, `Aluminum 1350-H19 (EC Grade)`, `Brass C26000`, `PTFE (Teflon)`, `Silicone Rubber (VMQ)`, `XLPE`, and `Alumina Ceramic (Al2O3 96%)` (`Ceramics` family).
-  - Exposed `electrical_conductivity_ms_m` & `thermal_conductivity_w_mk` in `schema.ts`, `ashby.ts` (including `electrical_conductor`, `specific_conductivity`, `thermal_dissipation` presets; safe zero-numerator handling), `filter.ts` (`min_electrical_conductivity_ms_m`, `min_thermal_conductivity_w_mk`), `ControlRail.tsx` Technical mode, `AshbyParetoChart.tsx` (`Ceramics ✕` + tooltip), and `SlideOverDrawer.tsx`.
-  - Added `min_ductility_pct: 1.0` to structural UAV presets (`components.json`) so brittle 0.1%-elongation monolithic ceramics don't rank over CFRP/G10 on UAV airframes.
-- **Smarter Parser + Out-of-Scope Domain Guardrail**:
-  - Updated Gemini system prompt and deterministic fallback for electrical conductors (`σ_e`, `≥ 10 MS/m`), cable jackets (`require_non_conductive` + ductility/thermal), and heatsinks (`k / ρ`, `≥ 80 W/m·K`).
-  - Returns `domain_warning` for out-of-scope physics (optical glass, magnetic cores, acid tanks, biomedical/nuclear) rendered as a monochrome warning banner above the shortlist.
+- **Stitch MCP Design + Anti-Slop Critique & Elevation**:
+  - Generated Tactile Aerospace Test-Rig design in Stitch (`projects/3988534179381142517`, `screens/be01b35685544ed1b721d8558d756e34`, `assets/6709408625549923397`) and applied `impeccable` + `emil-design-eng` upgrades (warm anodized-stone `#F2F1EC` drafting dot-grid chassis, `#EAE9E3` 310px sticky control console, matte-obsidian `#0F1114` 3D CAD chambers & σ–ε oscilloscope, International Safety Orange `#FF4D00` functional accent, custom machined hardware sliders with tick rulers & detents, INR ₹/kg units, tactile `scale(0.97)` press states).
+- **Closed-Form Strength of Materials Engine (`src/engine/fea-mechanics.ts`)**:
+  - 100% local deterministic analytical mechanics at 60 FPS for `rotor_arm` (hollow cantilever beam), `fuselage_frame`/`electronics_bay` (clamped plate), `landing_skid` (curved C-arch + elastic strain energy), `motor_mount` ($K_t = 2.2$ firewall plate), and `electrical_conductor` (230W 20V/11.5A cable resistance, Joule loss $I^2R$, voltage drop, mass/m).
+  - Smooth thermal derating ($E_{\text{eff}}(T)$, $\sigma_{y,\text{eff}}(T)$), `SAFE` / `BRITTLE_FRACTURE` / `DUCTILE_YIELD` / `THERMAL_SOFTENING` failure modes, 40-point engineering $\sigma\text{–}\varepsilon$ curve + live operating point, and substituted closed-form equations.
+- **60 FPS Vanilla Three.js 3D CAD Viewport (`src/components/CadStressViewport.tsx`) & Hero Dual-Bay Lab (`src/components/StressLabSection.tsx`)**:
+  - Procedural 3D parametric CAD meshes per subsystem with live vertex bending along $\delta(x)$, Von Mises vertex colormap (`Cobalt -> Cyan -> Emerald -> Amber -> Laser Crimson`), visceral 3D fracture split/drop (`BRITTLE_FRACTURE`), plastic kink (`DUCTILE_YIELD`), thermal sag + heat shimmer (`THERMAL_SOFTENING`), orbit/zoom + reset, and `STLExporter` `.stl` download.
+  - Shared Hardware Test Bench controls (`0–250 N`, `25–280 °C`, `1.0–6.0 mm`), Coupled $\sigma\text{–}\varepsilon$ Oscilloscope, Closed-Form Equations Bar, 1-click `Bay A` / `Bay B` shortlist loaders, and clean `@media print` 1-page RVCE Validation Dossier.
+- **5 One-Click Viva Demo Presets (`src/components/TopInstrumentHeader.tsx`)**:
+  - `01 Rotor Snap`, `02 Thermal Fail`, `03 Drop Impact`, `04 RF Shield Gate`, `05 230W Cable`.
+- **Performance & Reliability**:
+  - Pre-bundled `three`, `recharts`, `lucide-react` in `vite.config.ts`; 2.5s Gemini timeout + automatic 404 model recovery (`gemini-3.5-flash-lite`) + zero-blocking deterministic fallback.
 - **Verification**:
-  - `npm run test:engine`: **10/10 passed** (including 230W wire conductor, 100W ESC heatsink, flexible cable jacket, Rotor Arm, Electronics Bay, 0/1 survivor, zero-variance TOPSIS).
-  - Live `POST /api/parse-mission` (`"A wire for 230W charging cable"`): `ai_status: "live"`, `model_used: "gemini-3.5-flash-lite"`, `#1 Copper C11000`, `#2 Copper C10100`, `#3 Al 1350-H19`.
+  - `npm run test:engine`: **14/14 passed** (TOPSIS, Pareto, RF gate, 230W wire, 100W heatsink, cable jacket, exact Euler-Bernoulli beam math, brittle fracture, ductile yield, thermal softening, Joule loss vs mass).
   - `npm run build` (`tsc --noEmit && vite build`): exited `0`.
 
 ## Key Decisions
-- Keep `.env` model configurable (`GEMINI_MODEL=gemini-3.5-flash-lite` recommended in `.env.example`), with auto-recovery on 404 deprecation so user `.env` files with older defaults never silently break.
-- Zero database; pure deterministic client-side math in `src/engine/`, strictly grounded AI in `server/index.ts`.
+- Kept React + Vite + TypeScript + Tailwind v4 + Recharts + Vanilla Three.js + Express stack (no Next.js, no database, no R3F overhead).
+- All FEA physics, Ashby indices, TOPSIS rankings, and 3D rendering execute 100% client-side with zero blocking on backend APIs.
 
 ## Known Issues / Blockers
-- Recommend updating `GEMINI_MODEL=gemini-3.5-flash-lite` in local `.env` (currently auto-recovers on first request after restart).
+- None.
 
 ## Exact Next Step
-- Test live queries directly in the browser at `http://localhost:5173` (e.g., `"A wire for 230W charging cable"`, `"Lightweight heatsink for 100W ESC"`, `"Optical glass lens"`).
+- Open `http://localhost:5173` and click through all 5 Viva Demo Presets (`01 Rotor Snap` → `05 230W Cable`), drag Load/Temp/Gauge sliders, test `Export .STL` and `Print Dossier`.
