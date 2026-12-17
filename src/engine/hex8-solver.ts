@@ -665,7 +665,7 @@ export function solveHex8VoxelFea(input: Hex8SolveInput): Hex8BaseSolution {
   const loadedNodes: number[] = [];
   let loadArrowDir: [number, number, number] = [0, -1, 0];
 
-  if (boundaryConditions.loadDirection === "internal_pressure") {
+  if (boundaryConditions.loadDirection === "internal_pressure" && !boundaryConditions.loadPoint) {
     // Identify interior cavity boundary nodes around centerline (y=midY, z=midZ)
     const midY = 0.5 * (nMinY + nMaxY);
     const midZ = 0.5 * (nMinZ + nMaxZ);
@@ -743,8 +743,8 @@ export function solveHex8VoxelFea(input: Hex8SolveInput): Hex8BaseSolution {
       }
     }
 
-    // Fallback: pick non-fixed nodes closest to loadPoint or farthest from fixed centroid
-    if (loadedNodes.length === 0) {
+    // Fallback: pick nearest non-fixed nodes to loadPoint (or farthest from fixed centroid when auto)
+    if (loadedNodes.length < 2) {
       let cx = 0, cy = 0, cz = 0;
       for (const fn of fixedIndices) {
         cx += nodeCoords[fn * 3];
@@ -755,25 +755,41 @@ export function solveHex8VoxelFea(input: Hex8SolveInput): Hex8BaseSolution {
       cy /= Math.max(1, fixedIndices.length);
       cz /= Math.max(1, fixedIndices.length);
 
-      let bestN = -1;
-      let bestScore = -Infinity;
+      const freeNodes: number[] = [];
       for (let n = 0; n < nodeCount; n++) {
-        if (isFixedNode[n]) continue;
-        const score = boundaryConditions.loadPoint
-          ? -(
-              (nodeCoords[n * 3] - boundaryConditions.loadPoint[0]) ** 2 +
-              (nodeCoords[n * 3 + 1] - boundaryConditions.loadPoint[1]) ** 2 +
-              (nodeCoords[n * 3 + 2] - boundaryConditions.loadPoint[2]) ** 2
-            )
-          : (nodeCoords[n * 3] - cx) ** 2 +
-            (nodeCoords[n * 3 + 1] - cy) ** 2 +
-            (nodeCoords[n * 3 + 2] - cz) ** 2;
-        if (score > bestScore) {
-          bestScore = score;
-          bestN = n;
+        if (!isFixedNode[n]) freeNodes.push(n);
+      }
+
+      freeNodes.sort((a, b) => {
+        if (boundaryConditions.loadPoint) {
+          const [lx, ly, lz] = boundaryConditions.loadPoint;
+          const da =
+            (nodeCoords[a * 3] - lx) ** 2 +
+            (nodeCoords[a * 3 + 1] - ly) ** 2 +
+            (nodeCoords[a * 3 + 2] - lz) ** 2;
+          const db =
+            (nodeCoords[b * 3] - lx) ** 2 +
+            (nodeCoords[b * 3 + 1] - ly) ** 2 +
+            (nodeCoords[b * 3 + 2] - lz) ** 2;
+          return da - db;
+        }
+        const da =
+          (nodeCoords[a * 3] - cx) ** 2 +
+          (nodeCoords[a * 3 + 1] - cy) ** 2 +
+          (nodeCoords[a * 3 + 2] - cz) ** 2;
+        const db =
+          (nodeCoords[b * 3] - cx) ** 2 +
+          (nodeCoords[b * 3 + 1] - cy) ** 2 +
+          (nodeCoords[b * 3 + 2] - cz) ** 2;
+        return db - da;
+      });
+
+      const take = Math.min(Math.max(6, Math.floor(nodeCount * 0.025)), freeNodes.length);
+      for (let i = 0; i < take; i++) {
+        if (!loadedNodes.includes(freeNodes[i])) {
+          loadedNodes.push(freeNodes[i]);
         }
       }
-      if (bestN >= 0) loadedNodes.push(bestN);
     }
 
     const fPerNode = refLoadN / Math.max(1, loadedNodes.length);
@@ -785,7 +801,7 @@ export function solveHex8VoxelFea(input: Hex8SolveInput): Hex8BaseSolution {
     }
   }
 
-  // Compute load centroid for 3D orange force arrow
+  // Compute load centroid for 3D orange force arrow (preserve exact user-clicked loadPoint!)
   let lcx = 0, lcy = 0, lcz = 0;
   for (let i = 0; i < loadedNodes.length; i++) {
     const n = loadedNodes[i];
@@ -793,8 +809,13 @@ export function solveHex8VoxelFea(input: Hex8SolveInput): Hex8BaseSolution {
     lcy += nodeCoords[n * 3 + 1];
     lcz += nodeCoords[n * 3 + 2];
   }
-  const loadCentroid: [number, number, number] =
-    loadedNodes.length > 0
+  const loadCentroid: [number, number, number] = boundaryConditions.loadPoint
+    ? [
+        boundaryConditions.loadPoint[0],
+        boundaryConditions.loadPoint[1],
+        boundaryConditions.loadPoint[2],
+      ]
+    : loadedNodes.length > 0
       ? [lcx / loadedNodes.length, lcy / loadedNodes.length, lcz / loadedNodes.length]
       : [nMaxX, 0.5 * (nMinY + nMaxY), 0.5 * (nMinZ + nMaxZ)];
 

@@ -66,8 +66,10 @@ export const CadStressViewport = memo(function CadStressViewport({
   const mountRef = useRef<HTMLDivElement | null>(null);
   const pickModeRef = useRef<BcPickMode>(pickMode);
   const onPickPointRef = useRef(onPickPoint);
+  const meshAssetRef = useRef(meshAsset);
   pickModeRef.current = pickMode;
   onPickPointRef.current = onPickPoint;
+  meshAssetRef.current = meshAsset;
 
   const sceneRefs = useRef<{
     renderer: THREE.WebGLRenderer;
@@ -77,6 +79,10 @@ export const CadStressViewport = memo(function CadStressViewport({
     surfaceMesh: THREE.Mesh | null;
     wireframeLines: THREE.LineSegments | null;
     bcGroup: THREE.Group;
+    loadVisualGroup: THREE.Group;
+    loadArrowDirVec: THREE.Vector3;
+    loadAnchorVertexIndex: number;
+    hoverMarker: THREE.Mesh;
     failureBeacon: THREE.Mesh;
     sceneScale: number;
     maxDimMm: number;
@@ -137,6 +143,21 @@ export const CadStressViewport = memo(function CadStressViewport({
     const bcGroup = new THREE.Group();
     meshGroup.add(bcGroup);
 
+    const loadVisualGroup = new THREE.Group();
+    meshGroup.add(loadVisualGroup);
+
+    // Live 3D hover target marker for Place Support (cyan) / Place Load (orange)
+    const hoverGeo = new THREE.SphereGeometry(0.115, 18, 14);
+    const hoverMat = new THREE.MeshBasicMaterial({
+      color: 0xff4d00,
+      transparent: true,
+      opacity: 0.9,
+      depthTest: false,
+    });
+    const hoverMarker = new THREE.Mesh(hoverGeo, hoverMat);
+    hoverMarker.visible = false;
+    meshGroup.add(hoverMarker);
+
     // Peak stress failure beacon (hidden when SAFE)
     const beaconGeo = new THREE.SphereGeometry(0.15, 20, 16);
     const beaconMat = new THREE.MeshBasicMaterial({
@@ -175,6 +196,10 @@ export const CadStressViewport = memo(function CadStressViewport({
       surfaceMesh: null as THREE.Mesh | null,
       wireframeLines: null as THREE.LineSegments | null,
       bcGroup,
+      loadVisualGroup,
+      loadArrowDirVec: new THREE.Vector3(0, -1, 0),
+      loadAnchorVertexIndex: -1,
+      hoverMarker,
       failureBeacon,
       sceneScale: 0.02,
       maxDimMm: 180,
@@ -188,7 +213,7 @@ export const CadStressViewport = memo(function CadStressViewport({
     };
     sceneRefs.current = state;
 
-    // Orbit drag + click-to-pick raycasting
+    // Orbit drag + click-to-pick raycasting (maps deformed hit back to exact undeformed mesh coords)
     let dragging = false;
     let downX = 0;
     let downY = 0;
@@ -196,6 +221,36 @@ export const CadStressViewport = memo(function CadStressViewport({
     let prevY = 0;
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
+
+    const raycastSurface = (ev: PointerEvent) => {
+      if (!state.surfaceMesh) return null;
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      pointerNdc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObject(state.surfaceMesh, false);
+      return hits.length > 0 ? hits[0] : null;
+    };
+
+    const extractUndeformedMm = (hit: THREE.Intersection): [number, number, number] => {
+      const basePos = meshAssetRef.current.positions;
+      if (hit.face && basePos.length >= 9) {
+        const ia = hit.face.a * 3;
+        const ib = hit.face.b * 3;
+        const ic = hit.face.c * 3;
+        if (ic + 2 < basePos.length) {
+          // Use triangle centroid in undeformed mm coordinates (immune to 25× visual deformation!)
+          return [
+            (basePos[ia] + basePos[ib] + basePos[ic]) / 3,
+            (basePos[ia + 1] + basePos[ib + 1] + basePos[ic + 1]) / 3,
+            (basePos[ia + 2] + basePos[ib + 2] + basePos[ic + 2]) / 3,
+          ];
+        }
+      }
+      const inv = 1 / Math.max(state.sceneScale, 1e-6);
+      return [hit.point.x * inv, hit.point.y * inv, hit.point.z * inv];
+    };
 
     const onPointerDown = (ev: PointerEvent) => {
       if (ev.button !== 0) return;
@@ -207,14 +262,40 @@ export const CadStressViewport = memo(function CadStressViewport({
       renderer.domElement.setPointerCapture(ev.pointerId);
     };
     const onPointerMove = (ev: PointerEvent) => {
-      if (!dragging) return;
-      const dx = ev.clientX - prevX;
-      const dy = ev.clientY - prevY;
-      prevX = ev.clientX;
-      prevY = ev.clientY;
-      orbit.theta -= dx * 0.0085;
-      orbit.phi = Math.max(0.2, Math.min(Math.PI - 0.2, orbit.phi - dy * 0.0085));
-      updateCamera();
+      if (dragging) {
+        const dx = ev.clientX - prevX;
+        const dy = ev.clientY - prevY;
+        prevX = ev.clientX;
+        prevY = ev.clientY;
+        orbit.theta -= dx * 0.0085;
+        orbit.phi = Math.max(0.2, Math.min(Math.PI - 0.2, orbit.phi - dy * 0.0085));
+        updateCamera();
+        return;
+      }
+
+      if (pickModeRef.current !== "orbit") {
+        const hit = raycastSurface(ev);
+        if (hit) {
+          hoverMat.color.setHex(
+            pickModeRef.current === "support" ? 0x38bdf8 : 0xff4d00
+          );
+          hoverMarker.position.copy(hit.point);
+          hoverMarker.visible = true;
+          requestRender();
+        } else if (hoverMarker.visible) {
+          hoverMarker.visible = false;
+          requestRender();
+        }
+      } else if (hoverMarker.visible) {
+        hoverMarker.visible = false;
+        requestRender();
+      }
+    };
+    const onPointerLeave = () => {
+      if (hoverMarker.visible) {
+        hoverMarker.visible = false;
+        requestRender();
+      }
     };
     const releaseDrag = (ev: PointerEvent) => {
       dragging = false;
@@ -227,24 +308,19 @@ export const CadStressViewport = memo(function CadStressViewport({
       releaseDrag(ev);
 
       if (
-        moved < 5 &&
+        moved < 6 &&
         pickModeRef.current !== "orbit" &&
         state.surfaceMesh &&
         onPickPointRef.current
       ) {
-        const rect = renderer.domElement.getBoundingClientRect();
-        pointerNdc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-        pointerNdc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
-        raycaster.setFromCamera(pointerNdc, camera);
-        const hits = raycaster.intersectObject(state.surfaceMesh, false);
-        if (hits.length > 0) {
-          const p = hits[0].point.clone();
-          const inv = 1 / Math.max(state.sceneScale, 1e-6);
-          onPickPointRef.current(pickModeRef.current, [
-            p.x * inv,
-            p.y * inv,
-            p.z * inv,
-          ]);
+        const hit = raycastSurface(ev);
+        if (hit) {
+          hoverMarker.visible = false;
+          requestRender();
+          onPickPointRef.current(
+            pickModeRef.current,
+            extractUndeformedMm(hit)
+          );
         }
       }
     };
@@ -264,6 +340,7 @@ export const CadStressViewport = memo(function CadStressViewport({
     renderer.domElement.addEventListener("pointermove", onPointerMove);
     renderer.domElement.addEventListener("pointerup", onPointerUp);
     renderer.domElement.addEventListener("pointercancel", releaseDrag);
+    renderer.domElement.addEventListener("pointerleave", onPointerLeave);
     renderer.domElement.addEventListener("wheel", onWheel, { passive: false });
     renderer.domElement.addEventListener("webglcontextlost", onContextLost);
     renderer.domElement.addEventListener("webglcontextrestored", onContextRestored);
@@ -308,9 +385,12 @@ export const CadStressViewport = memo(function CadStressViewport({
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
       renderer.domElement.removeEventListener("pointerup", onPointerUp);
       renderer.domElement.removeEventListener("pointercancel", releaseDrag);
+      renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
       renderer.domElement.removeEventListener("wheel", onWheel);
       renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
       renderer.domElement.removeEventListener("webglcontextrestored", onContextRestored);
+      hoverGeo.dispose();
+      hoverMat.dispose();
       beaconGeo.dispose();
       beaconMat.dispose();
       renderer.dispose();
@@ -397,29 +477,49 @@ export const CadStressViewport = memo(function CadStressViewport({
       });
     }
 
+    while (state.loadVisualGroup.children.length > 0) {
+      const child = state.loadVisualGroup.children.pop()!;
+      child.traverse((obj) => {
+        if ((obj as THREE.Mesh).geometry) (obj as THREE.Mesh).geometry.dispose();
+        const m = (obj as THREE.Mesh).material;
+        if (Array.isArray(m)) m.forEach((mm) => mm.dispose());
+        else if (m) m.dispose();
+      });
+    }
+
     if (!baseSol || baseSol.surfaceDispRef.length !== meshAsset.positions.length) {
+      state.loadAnchorVertexIndex = -1;
       state.requestRender();
       return;
     }
     const sc = state.sceneScale;
 
-    // Cache nearest surface vertex to peakStressPoint so failure beacon tracks deformed geometry
+    // Cache nearest surface vertex to peakStressPoint AND loadCentroid so markers track deformation
     const [px, py, pz] = baseSol.peakStressPoint;
+    const [lx, ly, lz] = baseSol.loadCentroid;
     const basePos = meshAsset.positions;
     const vertCount = Math.floor(basePos.length / 3);
-    let bestV = -1;
-    let bestD2 = Infinity;
+    let bestPeakV = -1;
+    let bestPeakD2 = Infinity;
+    let bestLoadV = -1;
+    let bestLoadD2 = Infinity;
     for (let v = 0; v < vertCount; v++) {
-      const dx = basePos[v * 3] - px;
-      const dy = basePos[v * 3 + 1] - py;
-      const dz = basePos[v * 3 + 2] - pz;
-      const d2 = dx * dx + dy * dy + dz * dz;
-      if (d2 < bestD2) {
-        bestD2 = d2;
-        bestV = v;
+      const vx = basePos[v * 3];
+      const vy = basePos[v * 3 + 1];
+      const vz = basePos[v * 3 + 2];
+      const pd2 = (vx - px) ** 2 + (vy - py) ** 2 + (vz - pz) ** 2;
+      if (pd2 < bestPeakD2) {
+        bestPeakD2 = pd2;
+        bestPeakV = v;
+      }
+      const ld2 = (vx - lx) ** 2 + (vy - ly) ** 2 + (vz - lz) ** 2;
+      if (ld2 < bestLoadD2) {
+        bestLoadD2 = ld2;
+        bestLoadV = v;
       }
     }
-    state.peakVertexIndex = bestV;
+    state.peakVertexIndex = bestPeakV;
+    state.loadAnchorVertexIndex = bestLoadV;
 
     // 1. Hex8 Voxel Wireframe Overlay ("Show FE Mesh")
     const wireCoords = new Float32Array(baseSol.wireframePositions.length);
@@ -464,17 +564,27 @@ export const CadStressViewport = memo(function CadStressViewport({
       state.bcGroup.add(inst);
     }
 
-    // 3. Safety Orange 3D Load Vector Arrow
-    const [lx, ly, lz] = baseSol.loadCentroid;
+    // 3. Safety Orange 3D Load Target Pad + Directional Force Arrow (moves with deformed surface)
     const [dx, dy, dz] = baseSol.loadArrowDir;
     const dir = new THREE.Vector3(dx, dy, dz).normalize();
+    state.loadArrowDirVec.copy(dir);
+
+    const padGeo = new THREE.SphereGeometry(0.095, 14, 12);
+    const padMat = new THREE.MeshStandardMaterial({
+      color: 0xff4d00,
+      emissive: 0xff4d00,
+      emissiveIntensity: 0.65,
+      roughness: 0.25,
+    });
+    const padMesh = new THREE.Mesh(padGeo, padMat);
+    state.loadVisualGroup.add(padMesh);
+
     const arrowLen = 0.92;
-    const origin = new THREE.Vector3(lx * sc, ly * sc, lz * sc).addScaledVector(
-      dir,
-      -arrowLen * 0.95
-    );
-    const arrow = new THREE.ArrowHelper(dir, origin, arrowLen, 0xff4d00, 0.26, 0.16);
-    state.bcGroup.add(arrow);
+    const localOrigin = dir.clone().multiplyScalar(-arrowLen * 1.02);
+    const arrow = new THREE.ArrowHelper(dir, localOrigin, arrowLen, 0xff4d00, 0.26, 0.16);
+    state.loadVisualGroup.add(arrow);
+
+    state.loadVisualGroup.position.set(lx * sc, ly * sc, lz * sc);
     state.requestRender();
   }, [baseSol, meshAsset]);
 
@@ -564,6 +674,16 @@ export const CadStressViewport = memo(function CadStressViewport({
     colAttr.needsUpdate = true;
     geom.computeVertexNormals();
     geom.computeBoundingSphere();
+
+    // Keep 3D Load Vector + target pad locked onto the deformed load point
+    if (state.loadAnchorVertexIndex >= 0 && state.loadAnchorVertexIndex < vertCount) {
+      const li3 = state.loadAnchorVertexIndex * 3;
+      state.loadVisualGroup.position.set(
+        posArr[li3],
+        posArr[li3 + 1],
+        posArr[li3 + 2]
+      );
+    }
 
     // Update failure beacon position (locked onto deformed peak vertex so it never detaches!)
     const failed = evaluation.failureMode !== "SAFE";

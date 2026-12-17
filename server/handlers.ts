@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   ASHBY_PRESET_IDS,
   BUILTIN_GEOMETRY_IDS,
+  MATERIAL_CATEGORIES,
   normalizeWeights,
   NUMERIC_PROPERTY_KEYS,
   PROFILE_IDS,
@@ -229,6 +230,7 @@ const GeminiFlatMissionSchema = z.object({
   min_electrical_conductivity_ms_m: z.number().min(0).max(100).nullable(),
   min_thermal_conductivity_w_mk: z.number().min(0).max(1000).nullable(),
   required_processes: z.array(z.string().min(1)).nullable(),
+  allowed_categories: z.array(z.enum(MATERIAL_CATEGORIES)).nullable(),
   weight_ashby: z.number().min(0).max(1),
   weight_cost: z.number().min(0).max(1),
   weight_thermal: z.number().min(0).max(1),
@@ -262,6 +264,7 @@ const GEMINI_PARSE_MISSION_JSON_SCHEMA = {
     "min_electrical_conductivity_ms_m",
     "min_thermal_conductivity_w_mk",
     "required_processes",
+    "allowed_categories",
     "weight_ashby",
     "weight_cost",
     "weight_thermal",
@@ -303,6 +306,10 @@ const GEMINI_PARSE_MISSION_JSON_SCHEMA = {
     min_electrical_conductivity_ms_m: { type: ["number", "null"] },
     min_thermal_conductivity_w_mk: { type: ["number", "null"] },
     required_processes: { type: ["array", "null"], items: { type: "string" } },
+    allowed_categories: {
+      type: ["array", "null"],
+      items: { type: "string", enum: [...MATERIAL_CATEGORIES] },
+    },
     weight_ashby: { type: "number" },
     weight_cost: { type: "number" },
     weight_thermal: { type: "number" },
@@ -550,25 +557,48 @@ function deterministicParseMission(
   const weights = { ...baseRequest.weights };
   const notes: string[] = [];
 
+  const isBudgetQuery =
+    chips.has("college workshop / low budget") ||
+    /\b(budget|cheap|affordable|inexpensive|low[- ]cost|economical|cost[- ]effective|college|student|workshop)\b/.test(
+      text
+    );
+
   if (profileId === "custom") {
     if (isPipeQuery) {
       suggestedGeometry = "pressurized_pipe";
-      customFormula = {
-        numerator: "yield_strength_mpa",
-        numerator_exp: 1,
-        denominator: "density_g_cm3",
-        denominator_exp: 1,
-        label: "Specific Hoop Strength (σ_y / ρ)",
-      };
+      const wantsMetal = /\b(metal|steel|copper|aluminum|titanium|high[- ]temp|steam)\b/.test(
+        text
+      );
+      customFormula = isBudgetQuery || !wantsMetal
+        ? {
+            numerator: "yield_strength_mpa",
+            numerator_exp: 1,
+            denominator: "cost_inr_per_kg",
+            denominator_exp: 1,
+            label: "Hoop Strength per Rupee (σ_y / Cost)",
+          }
+        : {
+            numerator: "yield_strength_mpa",
+            numerator_exp: 1,
+            denominator: "density_g_cm3",
+            denominator_exp: 1,
+            label: "Specific Hoop Strength (σ_y / ρ)",
+          };
       objectiveLabel = brief ? brief.slice(0, 64) : "Pressurized Water / Fluid Pipe";
-      constraints.min_yield_strength_mpa = 40;
+      constraints.min_yield_strength_mpa = 35;
       constraints.min_ductility_pct = 5;
-      weights.ashby = 0.35;
-      weights.cost = 0.4;
-      weights.thermal = 0.1;
-      weights.machinability = 0.15;
+      if (!wantsMetal) {
+        constraints.allowed_categories = ["Polymers"];
+        constraints.max_cost_inr_per_kg = isBudgetQuery ? 600 : 1200;
+      }
+      weights.ashby = 0.4;
+      weights.cost = 0.45;
+      weights.thermal = 0.05;
+      weights.machinability = 0.1;
       notes.push(
-        "selected pressurized_pipe geometry with hoop-strength objective (σ_y / ρ) and ductile wall safety"
+        wantsMetal
+          ? "selected pressurized_pipe geometry with hoop-strength objective (σ_y / ρ)"
+          : "selected pressurized_pipe geometry optimizing σ_y / Cost across corrosion-free polymers (PVC, ABS, Nylon)"
       );
     } else if (isIBeamQuery) {
       suggestedGeometry = "i_beam";
@@ -685,13 +715,26 @@ function deterministicParseMission(
       objectiveLabel = "Custom High-Temperature Component";
       notes.push("constructed specific thermal ceiling objective (T_max / ρ)");
     } else {
-      customFormula = {
-        numerator: "yield_strength_mpa",
-        numerator_exp: 1,
-        denominator: "density_g_cm3",
-        denominator_exp: 1,
-        label: "Specific Yield Strength (σ_y / ρ)",
-      };
+      customFormula = isBudgetQuery
+        ? {
+            numerator: "yield_strength_mpa",
+            numerator_exp: 1,
+            denominator: "cost_inr_per_kg",
+            denominator_exp: 1,
+            label: "Strength per Rupee (σ_y / Cost)",
+          }
+        : {
+            numerator: "yield_strength_mpa",
+            numerator_exp: 1,
+            denominator: "density_g_cm3",
+            denominator_exp: 1,
+            label: "Specific Yield Strength (σ_y / ρ)",
+          };
+      if (isBudgetQuery && !constraints.max_cost_inr_per_kg) {
+        constraints.max_cost_inr_per_kg = 1000;
+        weights.cost = 0.5;
+        weights.ashby = 0.35;
+      }
       objectiveLabel = brief
         ? brief.slice(0, 64).replace(/\s+\S*$/, "")
         : "Custom Specific-Strength Query";
@@ -964,18 +1007,32 @@ export async function handleParseMission(rawBody: unknown): Promise<HandlerResul
 
   try {
     const systemInstruction = [
-      "You are a senior aerospace, electrical, and mechanical materials engineer translating ANY plain-English engineering query into a strict deterministic PredictionRequest over a 49-material catalog (Composites, Metals including Copper C11000/C10100 & Al 1350 & Brass C26000, Polymers including PTFE/Silicone/XLPE/PEEK, Cores, and Alumina Ceramic).",
-      `Allowed profile_id values: ${PROFILE_IDS.join(", ")}. Pick a UAV preset ONLY if the user clearly targets that UAV subsystem; otherwise set profile_id="custom" and choose an appropriate ashby_preset_id OR custom_numerator/custom_denominator.`,
+      "You are a principal materials selection engineer (Ashby methodology) translating ANY plain-English engineering query into a strict deterministic PredictionRequest over a 49-material catalog:",
+      "- Composites (CFRP, GFRP, G10/FR-4, Kevlar, Basalt, Flax)",
+      "- Metals (Aluminum 7075/6061/2024/5052/1350, Titanium Ti-6Al-4V, Magnesium ZK60A/AZ31B, 4130 Chromoly, 304 Stainless, Copper C11000/C10100, Brass C26000)",
+      "- Polymers (Rigid PVC Schedule 40 ₹110/kg, PP, HDPE/XLPE, ABS, PETG, PLA, Polycarbonate, Nylon PA6/PA12, Acetal POM, PTFE, Silicone VMQ, PEEK, ULTEM)",
+      "- Cores (Balsa, Rohacell PMI, Divinycell PVC foam, Nomex/Al honeycomb)",
+      "- Ceramics (Alumina Al2O3 96%)",
+      "",
+      `Allowed profile_id: ${PROFILE_IDS.join(", ")}. Use a UAV preset ONLY if the user explicitly asks about a drone/UAV part; otherwise set profile_id="custom".`,
+      `Allowed suggested_geometry: ${BUILTIN_GEOMETRY_IDS.join(", ")} ('pressurized_pipe' for pipes/tubes, 'electrical_conductor' for wires/cables/busbars, 'i_beam' for beams/girders, 'rotor_arm'/'motor_mount'/'landing_skid' for matching brackets/booms/skids, 'astm_dogbone' as clean default for general material queries).`,
+      `Allowed ashby_preset_id: ${ASHBY_PRESET_IDS.join(", ")} (or null when using custom_numerator / custom_denominator).`,
       `Allowed numeric properties: ${NUMERIC_PROPERTY_KEYS.join(", ")}.`,
-      `Allowed ashby_preset_id values: ${ASHBY_PRESET_IDS.join(", ")}.`,
-      "DOMAIN-SPECIFIC RULES:",
-      `Set suggested_geometry to one of: ${BUILTIN_GEOMETRY_IDS.join(", ")} (use 'pressurized_pipe' for water/fluid pipes, 'electrical_conductor' for wires/cables, 'i_beam' for girders, 'rotor_arm'/'motor_mount'/'landing_skid' for matching UAV parts, and 'astm_dogbone' as the clean fallback for generic property queries with no specific geometry).`,
-      "1. Electrical wire / charging cable / high-wattage power conductor / busbar (e.g. 'wire for 230W charging cable'): set profile_id='custom', suggested_geometry='electrical_conductor', ashby_preset_id='specific_conductivity' (or 'electrical_conductor'), min_electrical_conductivity_ms_m=10 (so CFRP at 0.03 MS/m and polymers at 0 MS/m are disqualified!), min_service_temp_c=90, weight_ashby=0.60, weight_cost=0.20, weight_thermal=0.10, weight_machinability=0.10.",
-      "2. Water pipe / pressurized tube: set profile_id='custom', suggested_geometry='pressurized_pipe', ashby_preset_id='specific_strength', min_yield_strength_mpa=40, min_ductility_pct=5, weight_cost=0.40, weight_ashby=0.35.",
-      "3. Cable jacket / wire insulation / dielectric sheath: set profile_id='custom', suggested_geometry='astm_dogbone', require_non_conductive=true, min_ductility_pct=40, min_service_temp_c=90, ashby_preset_id='thermal_lightweight'.",
-      "4. Heatsink / thermal dissipation / cold plate / ESC cooling: set profile_id='custom', suggested_geometry='motor_mount', ashby_preset_id='thermal_dissipation' (k / rho), min_thermal_conductivity_w_mk=80, min_service_temp_c=100, weight_ashby=0.55.",
-      "5. Out-of-scope guardrail: If the query requires properties NOT in this catalog (e.g. optical lenses/refractive index, magnetic/ferromagnetic permeability, strong acid/corrosive chemical tanks, acoustic absorption, biomedical implants, nuclear shielding), populate domain_warning with a crisp 1-2 sentence explanation; otherwise set domain_warning=null.",
-      "6. Set optional numeric constraints to null when not implied; ensure the 5 weights are non-negative and sum to 1.0.",
+      `Allowed allowed_categories: ${MATERIAL_CATEGORIES.join(", ")} (or null to include all families).`,
+      "",
+      "FIRST-PRINCIPLES ENGINEERING RULES (GENERALIZE ACROSS ALL QUERIES):",
+      "1. MASS-CRITICAL vs. COST-CRITICAL ASHBY INDEX (CRITICAL):",
+      "   - Aerospace, UAV, portable, racing, weight-critical queries -> optimize per unit mass (divide by density_g_cm3, e.g. beam_stiffness, plate_stiffness, specific_strength, impact_toughness, thermal_dissipation).",
+      "   - Budget-friendly, affordable, cheap, commercial, stationary, domestic, plumbing, everyday queries -> NEVER optimize aerospace σ_y / ρ (which favors expensive aerospace alloys like Al 7075 or Magnesium)! Instead set ashby_preset_id=null and use a COST-NORMALIZED Ashby index: custom_numerator='yield_strength_mpa' (or 'youngs_modulus_gpa' / 'fracture_toughness_mpa_m05'), custom_numerator_exp=1, custom_denominator='cost_inr_per_kg', custom_denominator_exp=1. Also set a realistic max_cost_inr_per_kg ceiling (e.g. 500–800 INR/kg for budget/commodity, 1200–2000 for moderate budget) and high weight_cost (0.45–0.60).",
+      "2. PRACTICAL ENVIRONMENT & MATERIAL FAMILY SCREENING (allowed_categories):",
+      "   - Water/plumbing/corrosion-sensitive fluid pipes (unless user asks for metal/high-temp steam): set suggested_geometry='pressurized_pipe', allowed_categories=['Polymers'] (excludes reactive Magnesium/Al 7075 that corrode in water; lets Rigid PVC Schedule 40, ABS, Nylon compete naturally), min_yield_strength_mpa=35, min_ductility_pct=5, and σ_y / cost_inr_per_kg when budget-friendly.",
+      "   - High-current electrical wires / charging cables / busbars: set suggested_geometry='electrical_conductor', ashby_preset_id='electrical_conductor' (or 'specific_conductivity' if airborne), min_electrical_conductivity_ms_m=10, allowed_categories=['Metals'], min_service_temp_c=90.",
+      "   - Insulators / cable jackets / RF-transparent radomes / electronics enclosures: set require_non_conductive=true.",
+      "   - Heatsinks / thermal spreaders / cold plates: ashby_preset_id='thermal_dissipation' (k / rho), min_thermal_conductivity_w_mk=80.",
+      "   - For general structural queries where multiple families are viable, leave allowed_categories=null so Metals, Polymers, Composites, and Ceramics compete fairly.",
+      "3. OUT-OF-SCOPE GUARDRAIL: If the query requires unmodeled physics (optical refractive index, magnetic permeability, strong acid tanks, nuclear shielding, ISO-10993 implants), set domain_warning to a clear 1-2 sentence explanation; else null.",
+      "4. CLEAR REASONING: Write a crisp, concrete 1-2 sentence explanation of WHY you chose this Ashby index, cost/category gates, and weights for the user's real-world application. Avoid generic filler like 'per domain guidelines'.",
+      "5. Set unused optional numeric constraints to null; ensure all 5 weights are >= 0 and sum to 1.0.",
     ].join("\n");
 
     const { text: rawText, modelUsed } = await generateGeminiJson({
@@ -1044,6 +1101,8 @@ export async function handleParseMission(rawBody: unknown): Promise<HandlerResul
         flat.min_thermal_conductivity_w_mk;
     if (flat.required_processes && flat.required_processes.length > 0)
       hardConstraints.required_processes = flat.required_processes;
+    if (flat.allowed_categories && flat.allowed_categories.length > 0)
+      hardConstraints.allowed_categories = flat.allowed_categories;
 
     const candidateReq = {
       profile_id: flat.profile_id,
@@ -1119,10 +1178,17 @@ export async function handleExplainTradeoffs(
 
   try {
     const systemInstruction = [
-      "You are an aerospace, electrical, and mechanical materials engineering reviewer writing a concise, strictly grounded trade-off briefing from deterministic engine JSON.",
+      "You are a principal materials engineer writing a clear, practical, strictly grounded engineering recommendation from deterministic engine JSON.",
       "ABSOLUTE RULE: NEVER invent, alter, round inaccurately, or extrapolate ANY numeric value, unit, price, conductivity, temperature, or property. Cite ONLY exact numbers and known_pitfalls present in the input JSON.",
-      "Produce: headline, winner_verdict, runner_up_comparison, pitfall_warnings (quoting real pitfalls from top 3), validation_checklist (exactly 3 concise physical/shop checks grounded in the winner's specs & pitfalls), disqualification_note, and category_insight.",
-      "Tone: calm, authoritative engineering editorial prose. Zero marketing hype.",
+      "CLARITY & STRUCTURE:",
+      "- headline: Direct, actionable verdict naming the #1 winner and why it wins (e.g. 'Rigid PVC Schedule 40 leads Pressurized Water Pipe on cost-to-strength at ₹110/kg').",
+      "- winner_verdict: 2-3 clear sentences explaining WHY #1 is the most practical engineering choice for the stated objective, citing exact key metrics (cost, yield strength, modulus/Ashby index, thermal limit, manufacturability).",
+      "- runner_up_comparison: Concrete contrast of #1 vs #2 and #3 — what you gain or give up if you switch to #2 or #3 (cost delta, strength/stiffness, process).",
+      "- pitfall_warnings: 2-4 specific real-world caveats quoted/synthesized strictly from known_pitfalls of the Top 3.",
+      "- validation_checklist: Exactly 3 concrete, actionable lab/design checks grounded in the winner's exact specs and pitfalls.",
+      "- disqualification_note: Crisp 1-sentence summary of what the hard gates filtered out and why.",
+      "- category_insight: 1-sentence contrast between the balanced TOPSIS #1 winner and single-property extremes.",
+      "Tone: crystal clear, direct, practical engineering prose. Zero buzzwords or filler.",
     ].join("\n");
 
     const { text: rawText, modelUsed } = await generateGeminiJson({

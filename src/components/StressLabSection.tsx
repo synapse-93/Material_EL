@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CartesianGrid,
   Line,
@@ -107,6 +107,15 @@ export function StressLabSection({
   const [dragOver, setDragOver] = useState(false);
   const dropInputRef = useRef<HTMLInputElement | null>(null);
 
+  useEffect(() => {
+    if (pickMode === "orbit") return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPickMode("orbit");
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [pickMode]);
+
   const handlePickPoint = (
     mode: "support" | "load",
     pointMm: [number, number, number]
@@ -119,6 +128,11 @@ export function StressLabSection({
     } else {
       onBoundaryConditionsChange({
         ...boundaryConditions,
+        // If pipe was in full-cavity internal_pressure mode, switch to -Y point load so clicked spot activates immediately
+        loadDirection:
+          boundaryConditions.loadDirection === "internal_pressure"
+            ? "-Y"
+            : boundaryConditions.loadDirection,
         loadPoint: pointMm,
       });
     }

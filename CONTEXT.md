@@ -13,20 +13,21 @@
   - `hex8-solver.ts`: Pure 3D scanline parity voxelizer, 6-connected largest-component debris cleaner, exact 2×2×2 Gauss $24\times24$ Hex8 stiffness $[K_e(E,\nu)]$, matrix-free EbE-PCG solver, 3D Cauchy/Von Mises stress recovery, trilinear surface interpolation, and instant 60 FPS linear Load/Temp scaling.
   - `fea-worker.ts` & `fea-client.ts`: Dedicated ES module Web Worker with transferable buffers + LRU cache keyed by `(meshId, resolution, BCs, nu)`.
 - **AI API Boundary (`server/handlers.ts`, `server/index.ts`, `api/*.ts`)**:
-  - Shared framework-agnostic handlers (`handleHealth`, `handleParseMission`, `handleExplainTradeoffs`) powering both local Express (`server/index.ts`) and native Vercel Serverless Functions (`api/health.ts`, `api/parse-mission.ts`, `api/explain-tradeoffs.ts`), reading `GEMINI_API_KEY`/`GEMINI_MODEL` dynamically at runtime with 15s timeout guard, automatic 404 model fallback, and deterministic offline fallback.
+  - Shared framework-agnostic handlers (`handleHealth`, `handleParseMission`, `handleExplainTradeoffs`) decoupled from browser-only Three.js/Worker modules (imports only `src/engine/schema.js`), powering both local Express (`server/index.ts`) and native Vercel Serverless Functions (`api/*.ts`).
+  - Upgraded Gemini 3.5 (`gemini-3.5-flash-lite`) first-principles Ashby prompting with `allowed_categories` screening, cost-normalized indices ($M = \sigma_y / C$) for budget/stationary queries vs. mass-normalized indices for weight-critical queries, and sharper trade-off explanations.
 - **Tactile Aerospace Instrument UI (`src/components/`, `src/App.tsx`, `src/index.css`)**:
   - Light + Dark Mode (`#F2F1EC` anodized stone / `#0C0E11` matte obsidian) with Sun/Moon header toggle, `localStorage` persistence, and zero-flash pre-paint init in `index.html`.
-  - Uniform control heights (`h-8` header, `h-7` toolbars), orange-filled hardware sliders with fixed-width `tabular-nums` readouts, and full dark-mode parity across Control Console, 3D FEA Lab, Shortlist, Ashby/Pareto Chart, Briefing, and SlideOverDrawer.
-  - Hardened 3D Hex8 simulation stability: mesh-ID-tagged worker solutions, smooth `tanh` deformation clamping with finite guards, deformed-vertex-locked failure beacon, `polygonOffset` anti-z-fighting, `useDeferredValue` table updates, decoupled oscilloscope curve memoization, debounced length scaling, and auto-pausing destructive test on manual Load drag.
-- **Verification**: All 17 automated tests in `scripts/test-engine.ts` pass; `tsc --noEmit && vite build` exits `0` with zero circular chunk warnings; Vercel `api/*.ts` smoke tests return `200 OK`; live browser preview verified Light/Dark mode, smooth slider drags, destructive test auto-pause, and zero JS/WebGL errors.
+  - Uniform control heights (`h-8` header, `h-7` toolbars), orange-filled hardware sliders with fixed-width `tabular-nums` readouts, and full dark-mode parity across all sections and drawers.
+  - Hardened 3D Hex8 simulation & BC placement: undeformed-triangle raycast picking (immune to 25× deformation), live 3D cyan/orange hover target marker, deformed-vertex-locked load pad + force arrow + failure beacon, `Place Load` works anywhere even on `pressurized_pipe` (auto-switches from `internal_pressure` to point load), and nearest-node fallback preventing jump-to-opposite-end glitches.
+- **Verification**: All 17 automated tests in `scripts/test-engine.ts` pass; live Gemini 3.5 test ranks PVC Schedule 40 #1 ($C_i = 0.936$, $M = \sigma_y / C$) for budget water pipe; `tsc --noEmit && vite build` exits `0`.
 
 ## Key Decisions
 - Kept pure React + Vite + TypeScript + Express + Vanilla Three.js (no Next.js, no database, no `@react-three/fiber`).
-- Exposed `/api/health`, `/api/parse-mission`, and `/api/explain-tradeoffs` as native Vercel Web API Functions (`api/*.ts`) backed by `server/handlers.ts` so both `npm run dev` and Vercel production share one source of truth.
+- Decoupled Vercel `api/*.ts` -> `server/handlers.ts` -> `src/engine/schema.js` (pure Zod + `@google/genai` only) for clean Node.js ESM execution on Vercel.
 - Restricted `vite.config.ts` `manualChunks` to standalone `three` only to prevent Rollup circular chunk initialization crashes with React/Recharts in production.
 
 ## Known Issues / Blockers
-- `GEMINI_API_KEY` in Vercel project settings currently shows `Needs Attention` and should be re-entered/updated in Vercel before testing live Gemini responses on `material-el.vercel.app` (deterministic fallback will still work seamlessly until then).
+- None blocking. Live Gemini 3.5 API verified working both locally and on Vercel (`material-el.vercel.app`).
 
 ## Exact Next Step
-- Commit & push these changes to `origin/main` so Vercel deploys the new `api/` endpoints, simulation stability fixes, UI polish, and dark mode.
+- Push latest Gemini 3.5 general-ranking + 3D Place Support / Place Load fixes to `origin/main` for Vercel auto-deploy.
