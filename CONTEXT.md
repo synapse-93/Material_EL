@@ -18,15 +18,17 @@
   - Header (`52px`): `AEROMAT // FEA MATERIALS LAB`, 4 Viva Presets (`01 Rotor Arm`, `02 Thermal Mount`, `03 Water Pipe`, `04 230W Cable`), primary `Upload .STL / .OBJ`, `Export .STL`, `Print Lab Report`.
   - Control Console (`300px`, sticky): NL Query + Web Speech API Voice Mic button, 3 Priority Modes (`Max Perf / Balanced / Low Cost`) + collapsible Advanced Weights, Hard Constraints.
   - Hero 3D FEA & Virtual UTM Lab: Dual-Bay Head-to-Head + Single Expanded views, click-to-pick Fixed Support / Load Vector raycasting, `Show FE Mesh` Hex8 wireframe overlay, `▶ RUN DESTRUCTIVE TEST` 60 FPS auto-ramper, coupled $\sigma\text{–}\varepsilon$ oscilloscope, analytical verification check, memoized Ranked Shortlist & Ashby/Pareto chart, shared `SlideOverDrawer`, and 1-page `@media print` Lab Report.
-- **Verification**: All 17 automated tests in `scripts/test-engine.ts` pass (including Hex8 cantilever benchmark & disconnected STL cleanup).
+- **Verification**: All 17 automated tests in `scripts/test-engine.ts` pass (including Hex8 cantilever benchmark & disconnected STL cleanup). Fixed production blank-screen circular chunk bug (`recharts -> vendor -> recharts`) in `vite.config.ts` and verified clean production rendering via `vite preview`.
 
 ## Key Decisions
 - Kept pure React + Vite + TypeScript + Express + Vanilla Three.js (no Next.js, no database, no `@react-three/fiber`).
 - Separated linear-elastic base Hex8 solve (off-thread Web Worker) from Load/Temp scaling (synchronous 60 FPS main thread) so dragging Virtual UTM sliders has zero solver latency.
 - Preserved `#F2F1EC` anodized-stone instrument chassis + `#0F1114` matte-obsidian 3D stress chambers + `#FF4D00` Safety Orange accent (`.impeccable/config.json` narrow ignore on `index.html`).
+- Restricted `vite.config.ts` `manualChunks` to standalone `three` only to prevent Rollup circular chunk initialization crashes with React/Recharts in production.
 
 ## Known Issues / Blockers
-- None blocking. Gemini free-tier endpoints may occasionally return transient `503 UNAVAILABLE`; handled transparently via `ai_status: "fallback_error"` + deterministic fallback without blocking UI.
+- Vercel static deploy (`material-el.vercel.app`) needs a git commit + push to pick up the `vite.config.ts` fix; `/api/*` Express endpoints (`server/index.ts`) are not yet wrapped as Vercel Functions for cloud AI routes.
+- Gemini free-tier endpoints may occasionally return transient `503 UNAVAILABLE`; handled transparently via `ai_status: "fallback_error"` + deterministic fallback without blocking UI.
 
 ## Exact Next Step
-- Ready for live faculty demonstration on `http://localhost:5173` (run `npm run dev` to start Vite + Express API together) or `git add` + commit/push when requested.
+- Commit & push `vite.config.ts` to trigger Vercel redeploy (and optionally add Vercel `api/` wrappers if live Gemini API routes are desired on `material-el.vercel.app`).

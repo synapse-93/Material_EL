@@ -14,11 +14,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes("node_modules/three")) return "three";
-          if (id.includes("node_modules/recharts") || id.includes("node_modules/d3-")) {
-            return "recharts";
-          }
-          if (id.includes("node_modules")) return "vendor";
+          if (/node_modules[\\/]three[\\/]/.test(id)) return "three";
           return undefined;
         },
       },
