@@ -3,8 +3,6 @@ import { z } from "zod";
 import {
   ASHBY_PRESET_IDS,
   BUILTIN_GEOMETRY_IDS,
-  buildCustomRequest,
-  buildPresetRequest,
   normalizeWeights,
   NUMERIC_PROPERTY_KEYS,
   PROFILE_IDS,
@@ -13,8 +11,99 @@ import {
   type BuiltInGeometryId,
   type HardConstraints,
   type PredictionRequest,
+  type PresetProfileId,
   type ProfileId,
-} from "../src/engine/index.js";
+} from "../src/engine/schema.js";
+
+const PRESET_REQUESTS: Record<PresetProfileId, PredictionRequest> = {
+  rotor_arm: {
+    profile_id: "rotor_arm",
+    objective_label: "Rotor Arm / Boom",
+    ashby_formula: { preset_id: "beam_stiffness" },
+    hard_constraints: {
+      require_non_conductive: false,
+      min_yield_strength_mpa: 150,
+      min_youngs_modulus_gpa: 20,
+      min_ductility_pct: 1.0,
+      min_service_temp_c: 60,
+    },
+    weights: { ashby: 0.5, cost: 0.25, thermal: 0.1, machinability: 0.15, strength: 0 },
+  },
+  fuselage_frame: {
+    profile_id: "fuselage_frame",
+    objective_label: "Fuselage Frame / Center Chassis",
+    ashby_formula: { preset_id: "plate_stiffness" },
+    hard_constraints: {
+      require_non_conductive: false,
+      min_yield_strength_mpa: 45,
+      min_ductility_pct: 1.0,
+      min_service_temp_c: 60,
+    },
+    weights: { ashby: 0.45, cost: 0.25, thermal: 0.1, machinability: 0.2, strength: 0 },
+  },
+  landing_skid: {
+    profile_id: "landing_skid",
+    objective_label: "Landing Skid / Undercarriage",
+    ashby_formula: { preset_id: "impact_toughness" },
+    hard_constraints: {
+      require_non_conductive: false,
+      min_yield_strength_mpa: 50,
+      min_fracture_toughness_mpa_m05: 4.0,
+      min_service_temp_c: 50,
+    },
+    weights: { ashby: 0.5, cost: 0.25, thermal: 0.05, machinability: 0.2, strength: 0 },
+  },
+  electronics_bay: {
+    profile_id: "electronics_bay",
+    objective_label: "Electronics & Avionics Bay",
+    ashby_formula: { preset_id: "plate_stiffness" },
+    hard_constraints: {
+      require_non_conductive: true,
+      min_service_temp_c: 75,
+      min_yield_strength_mpa: 40,
+      min_ductility_pct: 1.0,
+    },
+    weights: { ashby: 0.35, cost: 0.25, thermal: 0.2, machinability: 0.2, strength: 0 },
+  },
+  motor_mount: {
+    profile_id: "motor_mount",
+    objective_label: "Motor Mount & Firewall Plate",
+    ashby_formula: { preset_id: "specific_strength" },
+    hard_constraints: {
+      require_non_conductive: false,
+      min_service_temp_c: 100,
+      min_yield_strength_mpa: 80,
+      min_youngs_modulus_gpa: 3.5,
+      min_ductility_pct: 1.0,
+    },
+    weights: { ashby: 0.4, cost: 0.15, thermal: 0.3, machinability: 0.15, strength: 0 },
+  },
+};
+
+function buildPresetRequest(profileId: PresetProfileId): PredictionRequest {
+  const base = PRESET_REQUESTS[profileId] ?? PRESET_REQUESTS.rotor_arm;
+  return {
+    ...base,
+    hard_constraints: { ...base.hard_constraints },
+    weights: { ...base.weights },
+  };
+}
+
+function buildCustomRequest(): PredictionRequest {
+  return {
+    profile_id: "custom",
+    objective_label: "Custom Material Query",
+    ashby_formula: {
+      numerator: "yield_strength_mpa",
+      numerator_exp: 1,
+      denominator: "density_g_cm3",
+      denominator_exp: 1,
+      label: "Specific Yield Strength",
+    },
+    hard_constraints: {},
+    weights: { ashby: 0.45, cost: 0.25, thermal: 0.15, machinability: 0.15, strength: 0 },
+  };
+}
 
 const FALLBACK_LIVE_MODEL = "gemini-3.5-flash-lite";
 let cachedLiveModel: string | null = null;
