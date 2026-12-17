@@ -235,27 +235,27 @@ export function ControlRail({
   ];
 
   return (
-    <aside className="no-print flex flex-col border-b border-[#D4D3CC] bg-[#EAE9E3] lg:sticky lg:top-[52px] lg:h-[calc(100vh-52px)] lg:w-[300px] lg:shrink-0 lg:border-r lg:border-b-0">
+    <aside className="no-print flex flex-col border-b border-[#D4D3CC] bg-[#EAE9E3] transition-colors dark:border-[#282E38] dark:bg-[#13161B] lg:sticky lg:top-[54px] lg:h-[calc(100vh-54px)] lg:w-[304px] lg:shrink-0 lg:border-r lg:border-b-0">
       <div className="flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-3.5 py-4">
         {/* Console Title + Simple/Technical Switch */}
-        <div className="flex items-center justify-between gap-2 border-b border-[#D4D3CC] pb-3">
+        <div className="flex items-center justify-between gap-2 border-b border-[#D4D3CC] pb-3 dark:border-[#282E38]">
           <div>
-            <div className="font-display text-[12px] font-bold tracking-[0.04em] text-[#111214] uppercase">
+            <div className="font-display text-[12px] font-bold tracking-[0.04em] text-[#111214] uppercase dark:text-[#F3F4F6]">
               Control Console
             </div>
-            <div className="font-mono-num text-[9.5px] tracking-[0.05em] text-[#57585C] uppercase">
+            <div className="font-mono-num text-[9.5px] tracking-[0.05em] text-[#57585C] uppercase dark:text-[#9AA0AB]">
               Screening &amp; Priority Rig
             </div>
           </div>
-          <div className="flex items-center gap-1">
-            <div className="inline-flex rounded-[3px] border border-[#D4D3CC] bg-[#DFDED7] p-0.5 font-mono-num text-[10px]">
+          <div className="flex items-center gap-1.5">
+            <div className="inline-flex h-6 items-center rounded-[3px] border border-[#D4D3CC] bg-[#DFDED7] p-0.5 font-mono-num text-[10px] dark:border-[#282E38] dark:bg-[#0F1217]">
               <button
                 type="button"
                 onClick={() => onModeChange("simple")}
-                className={`rounded-[2px] px-2 py-0.5 font-medium transition ${
+                className={`h-full rounded-[2px] px-2 font-medium transition ${
                   mode === "simple"
-                    ? "bg-[#111214] text-[#F2F1EC]"
-                    : "text-[#57585C] hover:text-[#111214]"
+                    ? "bg-[#111214] text-[#F2F1EC] dark:bg-[#FF4D00] dark:text-white"
+                    : "text-[#57585C] hover:text-[#111214] dark:text-[#9AA0AB] dark:hover:text-[#F3F4F6]"
                 }`}
               >
                 Simple
@@ -263,10 +263,10 @@ export function ControlRail({
               <button
                 type="button"
                 onClick={() => onModeChange("technical")}
-                className={`rounded-[2px] px-2 py-0.5 font-medium transition ${
+                className={`h-full rounded-[2px] px-2 font-medium transition ${
                   mode === "technical"
-                    ? "bg-[#111214] text-[#F2F1EC]"
-                    : "text-[#57585C] hover:text-[#111214]"
+                    ? "bg-[#111214] text-[#F2F1EC] dark:bg-[#FF4D00] dark:text-white"
+                    : "text-[#57585C] hover:text-[#111214] dark:text-[#9AA0AB] dark:hover:text-[#F3F4F6]"
                 }`}
               >
                 Tech
@@ -276,7 +276,7 @@ export function ControlRail({
               type="button"
               onClick={onResetProfile}
               title="Reset profile defaults"
-              className="flex h-6 w-6 items-center justify-center rounded-[3px] border border-[#D4D3CC] bg-[#F2F1EC] text-[#57585C] transition hover:border-[#111214] hover:text-[#111214] active:scale-95"
+              className="flex h-6 w-6 items-center justify-center rounded-[3px] border border-[#D4D3CC] bg-[#F2F1EC] text-[#57585C] transition hover:border-[#111214] hover:text-[#111214] active:scale-95 dark:border-[#282E38] dark:bg-[#191D24] dark:text-[#9AA0AB] dark:hover:border-[#9AA0AB] dark:hover:text-[#F3F4F6]"
             >
               <RotateCcw className="h-3 w-3" />
             </button>
@@ -288,7 +288,7 @@ export function ControlRail({
           <div className="flex items-center justify-between">
             <label
               htmlFor="nl-mission-query"
-              className="font-mono-num block text-[10px] font-semibold tracking-[0.06em] text-[#57585C] uppercase"
+              className="font-mono-num block text-[10px] font-semibold tracking-[0.06em] text-[#57585C] uppercase dark:text-[#9AA0AB]"
             >
               Mission / Part Query
             </label>
@@ -304,7 +304,7 @@ export function ControlRail({
                 className={`font-mono-num inline-flex items-center gap-1 rounded-[2px] border px-1.5 py-0.5 text-[9.5px] font-semibold transition active:scale-95 ${
                   isListening
                     ? "animate-pulse border-[#FF4D00] bg-[#FF4D00] text-white"
-                    : "border-[#D4D3CC] bg-[#F7F6F2] text-[#111214] hover:border-[#111214]"
+                    : "border-[#D4D3CC] bg-[#F7F6F2] text-[#111214] hover:border-[#111214] dark:border-[#282E38] dark:bg-[#191D24] dark:text-[#F3F4F6] dark:hover:border-[#FF4D00]"
                 }`}
               >
                 {isListening ? (
@@ -333,22 +333,22 @@ export function ControlRail({
               }
             }}
             placeholder="e.g., Pressurized cold water pipe, A wire for 230W charging cable, or lightweight 250°C bracket..."
-            className="font-mono-num w-full resize-none rounded-[3px] border border-[#111214]/40 bg-[#F7F6F2] px-2.5 py-2 text-[11.5px] leading-[1.45] text-[#111214] placeholder:text-[#8A8B8E] focus:border-[#111214] focus:bg-white focus:outline-none"
+            className="font-mono-num w-full resize-none rounded-[3px] border border-[#111214]/40 bg-[#F7F6F2] px-2.5 py-2 text-[11.5px] leading-[1.45] text-[#111214] placeholder:text-[#8A8B8E] focus:border-[#111214] focus:bg-white focus:outline-none dark:border-[#282E38] dark:bg-[#0F1217] dark:text-[#F3F4F6] dark:placeholder:text-[#6B7280] dark:focus:border-[#FF4D00] dark:focus:bg-[#191D24]"
           />
           <button
             type="button"
             onClick={() => onAnalyzeQuery()}
             disabled={isAnalyzing}
-            className="font-mono-num flex w-full items-center justify-between rounded-[3px] bg-[#111214] px-3 py-2 text-[11.5px] font-bold tracking-[0.06em] text-[#F2F1EC] uppercase transition duration-150 hover:bg-[#FF4D00] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+            className="font-mono-num flex w-full items-center justify-between rounded-[3px] bg-[#111214] px-3 py-2 text-[11.5px] font-bold tracking-[0.06em] text-[#F2F1EC] uppercase transition duration-150 hover:bg-[#FF4D00] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-[#FF4D00] dark:text-white dark:hover:bg-[#E04400]"
           >
             <span>{isAnalyzing ? "PARSING QUERY..." : "ANALYZE QUERY"}</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
 
           {parseNote && (
-            <div className="space-y-1 rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-2.5 py-2 text-[11px] leading-[1.4] text-[#57585C]">
+            <div className="space-y-1 rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-2.5 py-2 text-[11px] leading-[1.4] text-[#57585C] dark:border-[#282E38] dark:bg-[#191D24] dark:text-[#B4BAC5]">
               <div className="font-mono-num flex items-center justify-between text-[9.5px] font-semibold tracking-[0.05em] uppercase">
-                <span className="text-[#111214]">
+                <span className="text-[#111214] dark:text-[#F3F4F6]">
                   {parseNote.ai_status === "live"
                     ? "PARSED · LIVE AI"
                     : parseNote.ai_status === "fallback_error"
@@ -358,7 +358,7 @@ export function ControlRail({
               </div>
               <p>{parseNote.reasoning}</p>
               {parseNote.parse_error && (
-                <div className="font-mono-num border-t border-[#D4D3CC] pt-1 text-[9.5px] text-[#B91C1C]">
+                <div className="font-mono-num border-t border-[#D4D3CC] pt-1 text-[9.5px] text-[#B91C1C] dark:border-[#282E38] dark:text-[#F87171]">
                   Fallback: {parseNote.parse_error}
                 </div>
               )}
@@ -367,12 +367,12 @@ export function ControlRail({
         </section>
 
         {/* 3 Clean Priority Mode Buttons + Collapsible Advanced Weights */}
-        <section className="space-y-2 border-t border-[#D4D3CC] pt-3.5">
+        <section className="space-y-2 border-t border-[#D4D3CC] pt-3.5 dark:border-[#282E38]">
           <div className="flex items-center justify-between">
-            <span className="font-mono-num text-[10px] font-semibold tracking-[0.06em] text-[#57585C] uppercase">
+            <span className="font-mono-num text-[10px] font-semibold tracking-[0.06em] text-[#57585C] uppercase dark:text-[#9AA0AB]">
               Optimization Priority
             </span>
-            <span className="font-mono-num text-[9.5px] font-semibold text-[#111214]">
+            <span className="font-mono-num text-[9.5px] font-semibold text-[#111214] dark:text-[#F3F4F6]">
               Σ = 1.00
             </span>
           </div>
@@ -393,10 +393,10 @@ export function ControlRail({
                   onClick={() =>
                     onWeightsChange({ ...PRIORITY_PRESET_WEIGHTS[opt.id] })
                   }
-                  className={`font-mono-num rounded-[3px] border px-1.5 py-1.5 text-[10.5px] font-semibold transition active:scale-[0.97] ${
+                  className={`font-mono-num h-7 rounded-[3px] border px-1.5 text-[10.5px] font-semibold transition active:scale-[0.97] ${
                     active
                       ? "border-[#FF4D00] bg-[#FF4D00] text-white"
-                      : "border-[#D4D3CC] bg-[#F7F6F2] text-[#111214] hover:border-[#111214]"
+                      : "border-[#D4D3CC] bg-[#F7F6F2] text-[#111214] hover:border-[#111214] dark:border-[#282E38] dark:bg-[#191D24] dark:text-[#D4D6DC] dark:hover:border-[#FF4D00]"
                   }`}
                 >
                   {opt.label}
@@ -408,7 +408,7 @@ export function ControlRail({
           <button
             type="button"
             onClick={() => setAdvancedWeightsOpen((o) => !o)}
-            className="font-mono-num flex w-full items-center justify-between pt-1 text-[10px] font-semibold tracking-[0.05em] text-[#57585C] uppercase hover:text-[#111214]"
+            className="font-mono-num flex w-full items-center justify-between pt-1 text-[10px] font-semibold tracking-[0.05em] text-[#57585C] uppercase hover:text-[#111214] dark:text-[#9AA0AB] dark:hover:text-[#F3F4F6]"
           >
             <span>Advanced Weights</span>
             {advancedWeightsOpen ? (
@@ -420,44 +420,51 @@ export function ControlRail({
 
           {(advancedWeightsOpen || mode === "technical") && (
             <div className="space-y-2.5 pt-1">
-              {weightRows.map((row) => (
-                <div key={row.key} className="space-y-1">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-medium text-[#111214]">
-                      {row.label}
-                    </span>
-                    <span className="font-mono-num rounded-[2px] bg-[#111214] px-1.5 py-0.5 text-[10px] font-semibold text-[#F2F1EC]">
-                      {normW[row.key].toFixed(2)}
-                    </span>
+              {weightRows.map((row) => {
+                const rawPct = Math.round((request.weights[row.key] ?? 0) * 100);
+                return (
+                  <div key={row.key} className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="font-medium text-[#111214] dark:text-[#D4D6DC]">
+                        {row.label}
+                      </span>
+                      <span className="font-mono-num min-w-[38px] rounded-[2px] bg-[#111214] px-1.5 py-0.5 text-center text-[10px] font-semibold text-[#F2F1EC] dark:bg-[#0C0E11] dark:ring-1 dark:ring-[#282E38]">
+                        {normW[row.key].toFixed(2)}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      aria-label={row.label}
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={rawPct}
+                      onChange={(e) => {
+                        const rawVal = Number(e.target.value) / 100;
+                        onWeightsChange({
+                          ...request.weights,
+                          [row.key]: rawVal,
+                        });
+                      }}
+                      style={{
+                        background: `linear-gradient(to right, var(--accent-orange) 0%, var(--accent-orange) ${rawPct}%, var(--slider-track) ${rawPct}%, var(--slider-track) 100%)`,
+                      }}
+                      className="console-slider w-full"
+                    />
                   </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    step={5}
-                    value={Math.round((request.weights[row.key] ?? 0) * 100)}
-                    onChange={(e) => {
-                      const rawVal = Number(e.target.value) / 100;
-                      onWeightsChange({
-                        ...request.weights,
-                        [row.key]: rawVal,
-                      });
-                    }}
-                    className="console-slider w-full"
-                  />
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
 
         {/* 2-Column Subsystem / Objective Selector */}
-        <section className="space-y-2 border-t border-[#D4D3CC] pt-3.5">
+        <section className="space-y-2 border-t border-[#D4D3CC] pt-3.5 dark:border-[#282E38]">
           <div className="flex items-center justify-between">
-            <span className="font-mono-num text-[10px] font-semibold tracking-[0.06em] text-[#57585C] uppercase">
+            <span className="font-mono-num text-[10px] font-semibold tracking-[0.06em] text-[#57585C] uppercase dark:text-[#9AA0AB]">
               Objective Profile
             </span>
-            <span className="font-mono-num text-[9.5px] text-[#8A8B8E]">
+            <span className="font-mono-num text-[9.5px] text-[#8A8B8E] dark:text-[#6B7280]">
               06 MODES
             </span>
           </div>
@@ -470,10 +477,10 @@ export function ControlRail({
                   key={preset.id}
                   type="button"
                   onClick={() => onSelectProfile(preset.id)}
-                  className={`truncate rounded-[3px] border px-2 py-1.5 text-left text-[11px] font-medium transition duration-150 active:scale-[0.97] ${
+                  className={`h-7 truncate rounded-[3px] border px-2 text-left text-[11px] font-medium transition duration-150 active:scale-[0.97] ${
                     active
-                      ? "border-[#111214] bg-[#111214] font-semibold text-[#F2F1EC]"
-                      : "border-[#D4D3CC] bg-[#F7F6F2] text-[#57585C] hover:border-[#111214]/40 hover:text-[#111214]"
+                      ? "border-[#111214] bg-[#111214] font-semibold text-[#F2F1EC] dark:border-[#FF4D00] dark:bg-[#FF4D00] dark:text-white"
+                      : "border-[#D4D3CC] bg-[#F7F6F2] text-[#57585C] hover:border-[#111214]/40 hover:text-[#111214] dark:border-[#282E38] dark:bg-[#191D24] dark:text-[#9AA0AB] dark:hover:border-[#4B5563] dark:hover:text-[#F3F4F6]"
                   }`}
                 >
                   {preset.id === "electronics_bay"
@@ -487,10 +494,10 @@ export function ControlRail({
             <button
               type="button"
               onClick={() => onSelectProfile("custom")}
-              className={`truncate rounded-[3px] border px-2 py-1.5 text-left text-[11px] font-medium transition duration-150 active:scale-[0.97] ${
+              className={`h-7 truncate rounded-[3px] border px-2 text-left text-[11px] font-medium transition duration-150 active:scale-[0.97] ${
                 request.profile_id === "custom"
-                  ? "border-[#111214] bg-[#111214] font-semibold text-[#F2F1EC]"
-                  : "border-[#D4D3CC] bg-[#F7F6F2] text-[#57585C] hover:border-[#111214]/40 hover:text-[#111214]"
+                  ? "border-[#111214] bg-[#111214] font-semibold text-[#F2F1EC] dark:border-[#FF4D00] dark:bg-[#FF4D00] dark:text-white"
+                  : "border-[#D4D3CC] bg-[#F7F6F2] text-[#57585C] hover:border-[#111214]/40 hover:text-[#111214] dark:border-[#282E38] dark:bg-[#191D24] dark:text-[#9AA0AB] dark:hover:border-[#4B5563] dark:hover:text-[#F3F4F6]"
               }`}
             >
               Custom Query
@@ -500,9 +507,9 @@ export function ControlRail({
 
         {/* Structured Ashby Formula Builder (Tech Mode or Custom Profile) */}
         {(mode === "technical" || request.profile_id === "custom") && (
-          <section className="space-y-2 border-t border-[#D4D3CC] pt-3.5">
+          <section className="space-y-2 border-t border-[#D4D3CC] pt-3.5 dark:border-[#282E38]">
             <div className="flex items-center justify-between gap-1">
-              <span className="font-mono-num text-[10px] font-semibold tracking-[0.06em] text-[#57585C] uppercase">
+              <span className="font-mono-num text-[10px] font-semibold tracking-[0.06em] text-[#57585C] uppercase dark:text-[#9AA0AB]">
                 Ashby Formula
               </span>
               <span className="font-mono-num truncate text-[10px] font-semibold text-[#FF4D00]">
@@ -513,6 +520,7 @@ export function ControlRail({
             <div className="space-y-1.5">
               <div className="flex min-w-0 items-center gap-1.5">
                 <select
+                  aria-label="Ashby Numerator"
                   value={resolvedExpr.numerator}
                   onChange={(e) =>
                     onFormulaChange({
@@ -521,7 +529,7 @@ export function ControlRail({
                       label: "Custom Structured Objective",
                     })
                   }
-                  className="min-w-0 flex-1 truncate rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-2 py-1.5 text-[11px] text-[#111214] focus:border-[#111214] focus:outline-none"
+                  className="h-7 min-w-0 flex-1 truncate rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-2 text-[11px] text-[#111214] focus:border-[#111214] focus:outline-none dark:border-[#282E38] dark:bg-[#191D24] dark:text-[#F3F4F6] dark:focus:border-[#FF4D00]"
                 >
                   {NUMERIC_PROPERTY_KEYS.map((k) => (
                     <option key={k} value={k}>
@@ -531,6 +539,7 @@ export function ControlRail({
                 </select>
                 <input
                   type="number"
+                  aria-label="Numerator exponent"
                   step="0.1"
                   min={-3}
                   max={3}
@@ -546,12 +555,13 @@ export function ControlRail({
                     }
                   }}
                   title="Numerator exponent"
-                  className="font-mono-num w-12 shrink-0 rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-1 py-1.5 text-center text-[11px] text-[#111214] focus:border-[#111214] focus:outline-none"
+                  className="font-mono-num h-7 w-12 shrink-0 rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-1 text-center text-[11px] text-[#111214] focus:border-[#111214] focus:outline-none dark:border-[#282E38] dark:bg-[#191D24] dark:text-[#F3F4F6] dark:focus:border-[#FF4D00]"
                 />
               </div>
 
               <div className="flex min-w-0 items-center gap-1.5">
                 <select
+                  aria-label="Ashby Denominator"
                   value={resolvedExpr.denominator ?? "none"}
                   onChange={(e) => {
                     const val = e.target.value;
@@ -564,7 +574,7 @@ export function ControlRail({
                       label: "Custom Structured Objective",
                     });
                   }}
-                  className="min-w-0 flex-1 truncate rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-2 py-1.5 text-[11px] text-[#111214] focus:border-[#111214] focus:outline-none"
+                  className="h-7 min-w-0 flex-1 truncate rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-2 text-[11px] text-[#111214] focus:border-[#111214] focus:outline-none dark:border-[#282E38] dark:bg-[#191D24] dark:text-[#F3F4F6] dark:focus:border-[#FF4D00]"
                 >
                   <option value="none">Den: None (1)</option>
                   {NUMERIC_PROPERTY_KEYS.map((k) => (
@@ -575,6 +585,7 @@ export function ControlRail({
                 </select>
                 <input
                   type="number"
+                  aria-label="Denominator exponent"
                   step="0.1"
                   min={0}
                   max={3}
@@ -595,7 +606,7 @@ export function ControlRail({
                     }
                   }}
                   title="Denominator exponent"
-                  className="font-mono-num w-12 shrink-0 rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-1 py-1.5 text-center text-[11px] text-[#111214] disabled:bg-[#E1E0D9] disabled:text-[#8A8B8E] focus:border-[#111214] focus:outline-none"
+                  className="font-mono-num h-7 w-12 shrink-0 rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-1 text-center text-[11px] text-[#111214] disabled:bg-[#E1E0D9] disabled:text-[#8A8B8E] focus:border-[#111214] focus:outline-none dark:border-[#282E38] dark:bg-[#191D24] dark:text-[#F3F4F6] dark:disabled:bg-[#0F1217] dark:disabled:text-[#4B5563] dark:focus:border-[#FF4D00]"
                 />
               </div>
             </div>
@@ -603,19 +614,19 @@ export function ControlRail({
         )}
 
         {/* Collapsible Hard Constraints Accordion */}
-        <section className="border-t border-[#D4D3CC] pt-3.5">
+        <section className="border-t border-[#D4D3CC] pt-3.5 dark:border-[#282E38]">
           <button
             type="button"
             onClick={() => setConstraintsOpen((o) => !o)}
             className="flex w-full items-center justify-between text-left"
           >
-            <span className="font-mono-num text-[10px] font-semibold tracking-[0.06em] text-[#111214] uppercase">
+            <span className="font-mono-num text-[10px] font-semibold tracking-[0.06em] text-[#111214] uppercase dark:text-[#F3F4F6]">
               Hard Constraints
             </span>
             {constraintsOpen ? (
-              <ChevronUp className="h-3.5 w-3.5 text-[#57585C]" />
+              <ChevronUp className="h-3.5 w-3.5 text-[#57585C] dark:text-[#9AA0AB]" />
             ) : (
-              <ChevronDown className="h-3.5 w-3.5 text-[#57585C]" />
+              <ChevronDown className="h-3.5 w-3.5 text-[#57585C] dark:text-[#9AA0AB]" />
             )}
           </button>
 
@@ -666,14 +677,14 @@ export function ControlRail({
                       !request.hard_constraints.require_non_conductive,
                   })
                 }
-                className="flex w-full items-center justify-between rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-2.5 py-2 text-[11px] font-medium text-[#111214] transition hover:border-[#111214]/40 active:scale-[0.99]"
+                className="flex w-full items-center justify-between rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-2.5 py-2 text-[11px] font-medium text-[#111214] transition hover:border-[#111214]/40 active:scale-[0.99] dark:border-[#282E38] dark:bg-[#191D24] dark:text-[#F3F4F6] dark:hover:border-[#4B5563]"
               >
                 <span>RF-Safe Non-Conductive</span>
                 <span
                   className={`inline-flex h-4 w-7 items-center rounded-[2px] border p-0.5 transition ${
                     request.hard_constraints.require_non_conductive
                       ? "border-[#FF4D00] bg-[#FF4D00]"
-                      : "border-[#B6B5AE] bg-[#DFDED7]"
+                      : "border-[#B6B5AE] bg-[#DFDED7] dark:border-[#374151] dark:bg-[#0F1217]"
                   }`}
                 >
                   <span
@@ -721,13 +732,14 @@ export function ControlRail({
               )}
 
               <div>
-                <label className="font-mono-num mb-1 block text-[9.5px] font-semibold tracking-[0.05em] text-[#57585C] uppercase">
+                <label className="font-mono-num mb-1 block text-[9.5px] font-semibold tracking-[0.05em] text-[#57585C] uppercase dark:text-[#9AA0AB]">
                   Process Filter
                 </label>
                 <select
+                  aria-label="Process Filter"
                   value={selectedProcess}
                   onChange={(e) => handleProcessChange(e.target.value)}
-                  className="w-full rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-2 py-1.5 text-[11px] text-[#111214] focus:border-[#111214] focus:outline-none"
+                  className="h-7 w-full rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-2 text-[11px] text-[#111214] focus:border-[#111214] focus:outline-none dark:border-[#282E38] dark:bg-[#191D24] dark:text-[#F3F4F6] dark:focus:border-[#FF4D00]"
                 >
                   {PROCESS_OPTIONS.map((p) => (
                     <option key={p} value={p}>
@@ -742,9 +754,9 @@ export function ControlRail({
       </div>
 
       {/* Console Hardware Status Footer */}
-      <div className="font-mono-num flex items-center justify-between border-t border-[#D4D3CC] bg-[#E2E1DA] px-3.5 py-2 text-[9.5px] font-semibold tracking-[0.05em] text-[#57585C] uppercase">
+      <div className="font-mono-num flex items-center justify-between border-t border-[#D4D3CC] bg-[#E2E1DA] px-3.5 py-2 text-[9.5px] font-semibold tracking-[0.05em] text-[#57585C] uppercase dark:border-[#282E38] dark:bg-[#0F1217] dark:text-[#9AA0AB]">
         <span>SOLVER: 3D HEX8 FEA</span>
-        <span className="text-[#111214]">READY</span>
+        <span className="text-[#111214] dark:text-[#34D399]">READY</span>
       </div>
     </aside>
   );
@@ -767,7 +779,7 @@ function ConstraintInput({
 }: ConstraintInputProps) {
   return (
     <label className="block min-w-0">
-      <span className="font-mono-num mb-0.5 block truncate text-[9px] font-semibold tracking-[0.04em] text-[#57585C] uppercase">
+      <span className="font-mono-num mb-0.5 block truncate text-[9px] font-semibold tracking-[0.04em] text-[#57585C] uppercase dark:text-[#9AA0AB]">
         {label}
       </span>
       <input
@@ -776,7 +788,7 @@ function ConstraintInput({
         value={value ?? ""}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
-        className="font-mono-num h-[28px] w-full rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-1.5 text-[11px] text-[#111214] placeholder:text-[#A1A1AA] focus:border-[#111214] focus:bg-white focus:outline-none"
+        className="font-mono-num h-[28px] w-full rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-1.5 text-[11px] text-[#111214] placeholder:text-[#A1A1AA] focus:border-[#111214] focus:bg-white focus:outline-none dark:border-[#282E38] dark:bg-[#191D24] dark:text-[#F3F4F6] dark:placeholder:text-[#6B7280] dark:focus:border-[#FF4D00] dark:focus:bg-[#1E232C]"
       />
     </label>
   );

@@ -22,8 +22,8 @@ export class ErrorBoundary extends Component<Props, State> {
   public render() {
     if (this.state.error) {
       return (
-        <div className="flex min-h-screen items-center justify-center bg-[#F2F1EC] p-6 text-[#111214]">
-          <div className="max-w-lg space-y-3 rounded-[4px] border border-[#FF4D00] bg-white p-6">
+        <div className="flex min-h-screen items-center justify-center bg-[#F2F1EC] p-6 text-[#111214] dark:bg-[#0C0E11] dark:text-[#F3F4F6]">
+          <div className="max-w-lg space-y-3 rounded-[4px] border border-[#FF4D00] bg-white p-6 dark:bg-[#13161B]">
             <div className="font-mono-num text-[11px] font-bold tracking-[0.06em] text-[#FF4D00] uppercase">
               AEROMAT // RUNTIME DIAGNOSTIC
             </div>

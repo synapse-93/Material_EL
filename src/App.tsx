@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import materialsJson from "./data/materials.json";
 import {
   buildCustomRequest,
@@ -59,6 +66,28 @@ function defaultBcForAsset(asset: LoadedMeshAsset): Hex8BoundaryConditions {
 }
 
 export default function App() {
+  const [theme, setTheme] = useState<"light" | "dark">(() => {
+    if (typeof document !== "undefined") {
+      return document.documentElement.classList.contains("dark")
+        ? "dark"
+        : "light";
+    }
+    return "light";
+  });
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    try {
+      localStorage.setItem("aeromat-theme", theme);
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [theme]);
+
+  const handleToggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === "dark" ? "light" : "dark"));
+  }, []);
+
   const [mode, setMode] = useState<WorkbenchMode>("simple");
   const [activePreset, setActivePreset] = useState<VivaPresetId | null>(
     "rotor_arm_demo"
@@ -105,10 +134,26 @@ export default function App() {
   const [isRunningDestructiveTest, setIsRunningDestructiveTest] =
     useState(false);
 
-  // Off-thread Hex8 Base Solutions for Bay A and Bay B
-  const [baseSolA, setBaseSolA] = useState<Hex8BaseSolution | null>(null);
-  const [baseSolB, setBaseSolB] = useState<Hex8BaseSolution | null>(null);
+  // Off-thread Hex8 Base Solutions for Bay A and Bay B (tagged with meshId to prevent stale-mesh glitches)
+  const [solvedA, setSolvedA] = useState<{
+    meshId: string;
+    sol: Hex8BaseSolution;
+  } | null>(null);
+  const [solvedB, setSolvedB] = useState<{
+    meshId: string;
+    sol: Hex8BaseSolution;
+  } | null>(null);
   const [isSolvingFea, setIsSolvingFea] = useState(false);
+  const lengthDebounceRef = useRef<number | null>(null);
+  const loadRef = useRef<number>(appliedLoadN);
+  loadRef.current = appliedLoadN;
+
+  const baseSolA = solvedA?.meshId === meshAsset.id ? solvedA.sol : null;
+  const baseSolB = solvedB?.meshId === meshAsset.id ? solvedB.sol : null;
+
+  // Defer table FoS recalculation so 3D FEA sliders stay locked at 60 FPS
+  const deferredLoadN = useDeferredValue(appliedLoadN);
+  const deferredTempC = useDeferredValue(operatingTempC);
 
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [drawerTab, setDrawerTab] = useState<DrawerTab | null>(null);
@@ -160,8 +205,8 @@ export default function App() {
       nuB
     );
     if (cachedA && cachedB) {
-      setBaseSolA(cachedA);
-      setBaseSolB(cachedB);
+      setSolvedA({ meshId: meshAsset.id, sol: cachedA });
+      setSolvedB({ meshId: meshAsset.id, sol: cachedB });
       setIsSolvingFea(false);
       return;
     }
@@ -173,8 +218,8 @@ export default function App() {
     ])
       .then(([solA, solB]) => {
         if (!cancelled) {
-          setBaseSolA(solA);
-          setBaseSolB(solB);
+          setSolvedA({ meshId: meshAsset.id, sol: solA });
+          setSolvedB({ meshId: meshAsset.id, sol: solB });
           setIsSolvingFea(false);
         }
       })
@@ -246,30 +291,39 @@ export default function App() {
     [bayBMaterial, analyticalGeometry, appliedLoadN, operatingTempC]
   );
 
-  // Virtual UTM ▶ RUN DESTRUCTIVE TEST smooth 60 FPS load ramper
+  // Virtual UTM ▶ RUN DESTRUCTIVE TEST smooth load ramper (clean ref-driven loop, auto-pauses on manual drag)
   useEffect(() => {
     if (!isRunningDestructiveTest) return;
     let rafId = 0;
     let lastTs = performance.now();
+    let accumLoad = loadRef.current;
 
     const step = (now: number) => {
       const dtSec = Math.min((now - lastTs) / 1000, 0.08);
       lastTs = now;
+      accumLoad = Math.min(1200, accumLoad + dtSec * 220);
+      const rounded = Math.round(accumLoad / 5) * 5;
+      if (rounded !== loadRef.current) {
+        loadRef.current = rounded;
+        setAppliedLoadN(rounded);
+      }
 
-      setAppliedLoadN((prev) => {
-        const next = Math.min(1200, prev + dtSec * 220);
-        if (next >= 1200) {
-          setIsRunningDestructiveTest(false);
-        }
-        return Math.round(next);
-      });
-
+      if (accumLoad >= 1200) {
+        setAppliedLoadN(1200);
+        setIsRunningDestructiveTest(false);
+        return;
+      }
       rafId = requestAnimationFrame(step);
     };
 
     rafId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafId);
   }, [isRunningDestructiveTest]);
+
+  const handleManualLoadChange = useCallback((val: number) => {
+    setIsRunningDestructiveTest(false);
+    setAppliedLoadN(val);
+  }, []);
 
   const handleToggleDestructiveTest = () => {
     if (isRunningDestructiveTest) {
@@ -468,7 +522,13 @@ export default function App() {
 
   const handlePartLengthChange = (nextMm: number) => {
     setPartLengthMm(nextMm);
-    setMeshAsset((prev) => rescaleAssetLength(prev, nextMm));
+    if (lengthDebounceRef.current !== null) {
+      window.clearTimeout(lengthDebounceRef.current);
+    }
+    lengthDebounceRef.current = window.setTimeout(() => {
+      setMeshAsset((prev) => rescaleAssetLength(prev, nextMm));
+      lengthDebounceRef.current = null;
+    }, 180);
   };
 
   const handleSelectProfile = (profileId: ProfileId) => {
@@ -617,7 +677,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F2F1EC] text-[#111214]">
+    <div className="min-h-screen bg-[#F2F1EC] text-[#111214] transition-colors dark:bg-[#0C0E11] dark:text-[#F3F4F6]">
       {/* Top 52px Tactile Instrument Header */}
       <TopInstrumentHeader
         activePresetId={activePreset}
@@ -626,6 +686,8 @@ export default function App() {
         onExportStl={handleExportStl}
         onPrintDossier={handlePrintDossier}
         isSolvingFea={isSolvingFea}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
       />
 
       {/* Main 2-Column Aerospace Test-Rig Workspace */}
@@ -690,7 +752,7 @@ export default function App() {
                 onSelectBayA={(id) => setBayAOverrideId(id)}
                 onSelectBayB={(id) => setBayBId(id)}
                 appliedLoadN={appliedLoadN}
-                onLoadChange={setAppliedLoadN}
+                onLoadChange={handleManualLoadChange}
                 operatingTempC={operatingTempC}
                 onTempChange={setOperatingTempC}
                 deformationScale={deformationScale}
@@ -710,7 +772,7 @@ export default function App() {
 
               {/* Out-of-Scope Physics Guardrail Banner */}
               {domainWarning && (
-                <div className="rounded-[4px] border border-[#FF4D00] bg-[#FFF7F4] px-4 py-3 text-[12px] leading-[1.5] text-[#111214]">
+                <div className="rounded-[4px] border border-[#FF4D00] bg-[#FFF7F4] px-4 py-3 text-[12px] leading-[1.5] text-[#111214] dark:bg-[#FF4D00]/10 dark:text-[#F3F4F6]">
                   <div className="font-mono-num mb-0.5 text-[10px] font-bold tracking-[0.06em] text-[#FF4D00] uppercase">
                     Domain Scope Warning
                   </div>
@@ -726,8 +788,8 @@ export default function App() {
                     ashby={prediction.ashby}
                     baseSolution={baseSolA}
                     meshVolumeCm3={meshAsset.volumeCm3}
-                    appliedLoadN={appliedLoadN}
-                    operatingTempC={operatingTempC}
+                    appliedLoadN={deferredLoadN}
+                    operatingTempC={deferredTempC}
                     bayAId={bayAMaterial.id}
                     bayBId={bayBMaterial.id}
                     relaxationSuggestions={prediction.relaxation_suggestions}
@@ -746,6 +808,7 @@ export default function App() {
                     ranked={prediction.ranked}
                     paretoFrontier={prediction.pareto_frontier}
                     onSelectMaterial={handleInspectMaterial}
+                    isDark={theme === "dark"}
                   />
                 </div>
               </div>

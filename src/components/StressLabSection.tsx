@@ -126,9 +126,12 @@ export function StressLabSection({
   };
 
   // Coupled Engineering Stress–Strain Oscilloscope data (aligned on strain %)
+  // Memoized strictly on material + thermal state so dragging Applied Load does NOT rebuild curves
+  const curveA = evalBayA?.stressStrainCurve ?? analyticalBayA.stress_strain_curve;
+  const curveB = evalBayB?.stressStrainCurve ?? analyticalBayB.stress_strain_curve;
+  const curveKey = `${bayAMaterial.id}|${bayBMaterial.id}|${operatingTempC}|${Boolean(evalBayA)}|${Boolean(evalBayB)}`;
+
   const oscData = useMemo(() => {
-    const curveA = evalBayA?.stressStrainCurve ?? analyticalBayA.stress_strain_curve;
-    const curveB = evalBayB?.stressStrainCurve ?? analyticalBayB.stress_strain_curve;
     const strains = new Set<number>();
     curveA.forEach((p) => strains.add(Number(p.strain_pct.toFixed(3))));
     curveB.forEach((p) => strains.add(Number(p.strain_pct.toFixed(3))));
@@ -158,7 +161,8 @@ export function StressLabSection({
       bayA: interp(curveA, s),
       bayB: interp(curveB, s),
     }));
-  }, [evalBayA, evalBayB, analyticalBayA, analyticalBayB]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [curveKey]);
 
   const opPointA = evalBayA?.operatingPoint ?? analyticalBayA.operating_point;
   const opPointB = evalBayB?.operatingPoint ?? analyticalBayB.operating_point;
@@ -185,24 +189,29 @@ export function StressLabSection({
         const file = e.dataTransfer.files?.[0];
         if (file) onUploadFile(file);
       }}
-      className={`space-y-3 rounded-[4px] border bg-[#F7F6F2] p-4 transition ${
-        dragOver ? "border-[#FF4D00] ring-2 ring-[#FF4D00]/25" : "border-[#D4D3CC]"
+      className={`space-y-3 rounded-[4px] border bg-[#F7F6F2] p-4 transition-colors dark:bg-[#13161B] ${
+        dragOver
+          ? "border-[#FF4D00] ring-2 ring-[#FF4D00]/25"
+          : "border-[#D4D3CC] dark:border-[#282E38]"
       }`}
     >
       {/* Top Row: Chamber Heading + Bay Material Selectors + Dual/Single Toggle */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D4D3CC] pb-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#D4D3CC] pb-3 dark:border-[#282E38]">
         <div className="space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono-num rounded-[2px] bg-[#111214] px-1.5 py-0.5 text-[9.5px] font-bold tracking-[0.06em] text-[#F2F1EC] uppercase">
+            <span className="font-mono-num rounded-[2px] bg-[#111214] px-1.5 py-0.5 text-[9.5px] font-bold tracking-[0.06em] text-[#F2F1EC] uppercase dark:bg-[#FF4D00] dark:text-white">
               3D HEX8 FEA LAB
             </span>
-            <h1 className="font-display text-[15px] font-bold tracking-[0.02em] text-[#111214] uppercase">
+            <h1 className="font-display text-[15px] font-bold tracking-[0.02em] text-[#111214] uppercase dark:text-[#F3F4F6]">
               Virtual Universal Testing Machine &amp; Break-Test Chamber
             </h1>
           </div>
-          <p className="font-mono-num text-[10.5px] text-[#57585C]">
-            Active Mesh: <strong className="text-[#111214]">{meshAsset.name}</strong> ·{" "}
-            {meshAsset.triangleCount.toLocaleString()} tris ·{" "}
+          <p className="font-mono-num text-[10.5px] text-[#57585C] dark:text-[#9AA0AB]">
+            Active Mesh:{" "}
+            <strong className="text-[#111214] dark:text-[#F3F4F6]">
+              {meshAsset.name}
+            </strong>{" "}
+            · {meshAsset.triangleCount.toLocaleString()} tris ·{" "}
             {meshAsset.boundsMm.size.map((s) => s.toFixed(0)).join(" × ")} mm · Vol{" "}
             {meshAsset.volumeCm3.toFixed(1)} cm³
           </p>
@@ -214,7 +223,7 @@ export function StressLabSection({
             aria-label="Bay A Material"
             value={bayAMaterial.id}
             onChange={(e) => onSelectBayA(e.target.value)}
-            className="font-mono-num max-w-[190px] truncate rounded-[3px] border border-[#111214]/40 bg-white px-2 py-1 text-[11px] font-semibold text-[#111214] focus:border-[#111214] focus:outline-none"
+            className="font-mono-num h-7 max-w-[195px] truncate rounded-[3px] border border-[#111214]/40 bg-white px-2 text-[11px] font-semibold text-[#111214] focus:border-[#111214] focus:outline-none dark:border-[#38BDF8]/50 dark:bg-[#191D24] dark:text-[#F3F4F6] dark:focus:border-[#38BDF8]"
           >
             {catalog.map((m) => (
               <option key={m.id} value={m.id}>
@@ -227,7 +236,7 @@ export function StressLabSection({
             aria-label="Bay B Challenger Material"
             value={bayBMaterial.id}
             onChange={(e) => onSelectBayB(e.target.value)}
-            className="font-mono-num max-w-[190px] truncate rounded-[3px] border border-[#D4D3CC] bg-white px-2 py-1 text-[11px] font-medium text-[#57585C] focus:border-[#111214] focus:outline-none"
+            className="font-mono-num h-7 max-w-[195px] truncate rounded-[3px] border border-[#D4D3CC] bg-white px-2 text-[11px] font-medium text-[#57585C] focus:border-[#111214] focus:outline-none dark:border-[#282E38] dark:bg-[#191D24] dark:text-[#D4D6DC] dark:focus:border-[#FF4D00]"
           >
             {catalog.map((m) => (
               <option key={m.id} value={m.id}>
@@ -236,14 +245,14 @@ export function StressLabSection({
             ))}
           </select>
 
-          <div className="inline-flex rounded-[3px] border border-[#D4D3CC] bg-[#EAE9E3] p-0.5 font-mono-num text-[10px]">
+          <div className="inline-flex h-7 items-center rounded-[3px] border border-[#D4D3CC] bg-[#EAE9E3] p-0.5 font-mono-num text-[10px] dark:border-[#282E38] dark:bg-[#0F1217]">
             <button
               type="button"
               onClick={() => setViewMode("dual")}
-              className={`inline-flex items-center gap-1 rounded-[2px] px-2 py-0.5 font-semibold transition ${
+              className={`inline-flex h-full items-center gap-1 rounded-[2px] px-2 font-semibold transition ${
                 viewMode === "dual"
-                  ? "bg-[#111214] text-[#F2F1EC]"
-                  : "text-[#57585C] hover:text-[#111214]"
+                  ? "bg-[#111214] text-[#F2F1EC] dark:bg-[#FF4D00] dark:text-white"
+                  : "text-[#57585C] hover:text-[#111214] dark:text-[#9AA0AB] dark:hover:text-[#F3F4F6]"
               }`}
             >
               <Columns2 className="h-3 w-3" />
@@ -252,10 +261,10 @@ export function StressLabSection({
             <button
               type="button"
               onClick={() => setViewMode("single")}
-              className={`inline-flex items-center gap-1 rounded-[2px] px-2 py-0.5 font-semibold transition ${
+              className={`inline-flex h-full items-center gap-1 rounded-[2px] px-2 font-semibold transition ${
                 viewMode === "single"
-                  ? "bg-[#111214] text-[#F2F1EC]"
-                  : "text-[#57585C] hover:text-[#111214]"
+                  ? "bg-[#111214] text-[#F2F1EC] dark:bg-[#FF4D00] dark:text-white"
+                  : "text-[#57585C] hover:text-[#111214] dark:text-[#9AA0AB] dark:hover:text-[#F3F4F6]"
               }`}
             >
               <Maximize2 className="h-3 w-3" />
@@ -266,7 +275,7 @@ export function StressLabSection({
       </div>
 
       {/* Mesh + Boundary Conditions + FE Mesh Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[3px] border border-[#D4D3CC] bg-[#EAE9E3] px-2.5 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[3px] border border-[#D4D3CC] bg-[#EAE9E3] px-2.5 py-2 dark:border-[#282E38] dark:bg-[#191D24]">
         {/* Left: Upload Dropzone Trigger + 6+ Built-In Primitives */}
         <div className="flex flex-wrap items-center gap-1.5">
           <input
@@ -285,7 +294,7 @@ export function StressLabSection({
           <button
             type="button"
             onClick={() => dropInputRef.current?.click()}
-            className="font-mono-num inline-flex items-center gap-1 rounded-[3px] border border-[#FF4D00] bg-white px-2 py-1 text-[10.5px] font-bold text-[#FF4D00] transition hover:bg-[#FF4D00] hover:text-white active:scale-95"
+            className="font-mono-num inline-flex h-7 items-center gap-1 rounded-[3px] border border-[#FF4D00] bg-white px-2 text-[10.5px] font-bold text-[#FF4D00] transition hover:bg-[#FF4D00] hover:text-white active:scale-95 dark:bg-[#13161B]"
           >
             <Upload className="h-3 w-3" />
             Drop / Upload .STL/.OBJ
@@ -299,7 +308,7 @@ export function StressLabSection({
                 onSelectBuiltInGeometry(e.target.value as BuiltInGeometryId);
               }
             }}
-            className="font-mono-num rounded-[3px] border border-[#D4D3CC] bg-white px-2 py-1 text-[10.5px] font-semibold text-[#111214] focus:border-[#111214] focus:outline-none"
+            className="font-mono-num h-7 rounded-[3px] border border-[#D4D3CC] bg-white px-2 text-[10.5px] font-semibold text-[#111214] focus:border-[#111214] focus:outline-none dark:border-[#282E38] dark:bg-[#13161B] dark:text-[#F3F4F6] dark:focus:border-[#FF4D00]"
           >
             {meshAsset.source === "uploaded" && (
               <option value="__uploaded__">Uploaded: {meshAsset.name}</option>
@@ -311,7 +320,7 @@ export function StressLabSection({
             ))}
           </select>
 
-          <label className="font-mono-num inline-flex items-center gap-1 rounded-[3px] border border-[#D4D3CC] bg-white px-2 py-0.5 text-[10px] text-[#57585C]">
+          <label className="font-mono-num inline-flex h-7 items-center gap-1 rounded-[3px] border border-[#D4D3CC] bg-white px-2 text-[10px] text-[#57585C] dark:border-[#282E38] dark:bg-[#13161B] dark:text-[#9AA0AB]">
             <span>L:</span>
             <input
               type="number"
@@ -325,7 +334,7 @@ export function StressLabSection({
                   onPartLengthChange(v);
                 }
               }}
-              className="w-12 bg-transparent font-bold text-[#111214] focus:outline-none"
+              className="w-12 bg-transparent font-bold text-[#111214] focus:outline-none dark:text-[#F3F4F6]"
             />
             <span>mm</span>
           </label>
@@ -334,7 +343,7 @@ export function StressLabSection({
             aria-label="Voxel Mesh Resolution"
             value={resolution}
             onChange={(e) => onResolutionChange(Number(e.target.value) as VoxelResolution)}
-            className="font-mono-num rounded-[3px] border border-[#D4D3CC] bg-white px-2 py-1 text-[10.5px] font-medium text-[#111214] focus:border-[#111214] focus:outline-none"
+            className="font-mono-num h-7 rounded-[3px] border border-[#D4D3CC] bg-white px-2 text-[10.5px] font-medium text-[#111214] focus:border-[#111214] focus:outline-none dark:border-[#282E38] dark:bg-[#13161B] dark:text-[#F3F4F6] dark:focus:border-[#FF4D00]"
           >
             <option value={18}>Mesh: Fast (18)</option>
             <option value={24}>Mesh: Standard (24)</option>
@@ -343,16 +352,16 @@ export function StressLabSection({
         </div>
 
         {/* Right: BC Tools (Support, Load, Direction, Reset) + Show FE Mesh */}
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() =>
               setPickMode((m) => (m === "support" ? "orbit" : "support"))
             }
-            className={`font-mono-num inline-flex items-center gap-1 rounded-[3px] border px-2 py-1 text-[10px] font-semibold transition active:scale-95 ${
+            className={`font-mono-num inline-flex h-7 items-center gap-1 rounded-[3px] border px-2 text-[10px] font-semibold transition active:scale-95 ${
               pickMode === "support"
                 ? "border-[#0284C7] bg-[#0284C7] text-white"
-                : "border-[#D4D3CC] bg-white text-[#111214] hover:border-[#111214]"
+                : "border-[#D4D3CC] bg-white text-[#111214] hover:border-[#111214] dark:border-[#282E38] dark:bg-[#13161B] dark:text-[#D4D6DC] dark:hover:border-[#38BDF8]"
             }`}
           >
             <Anchor className="h-3 w-3" />
@@ -364,10 +373,10 @@ export function StressLabSection({
             onClick={() =>
               setPickMode((m) => (m === "load" ? "orbit" : "load"))
             }
-            className={`font-mono-num inline-flex items-center gap-1 rounded-[3px] border px-2 py-1 text-[10px] font-semibold transition active:scale-95 ${
+            className={`font-mono-num inline-flex h-7 items-center gap-1 rounded-[3px] border px-2 text-[10px] font-semibold transition active:scale-95 ${
               pickMode === "load"
                 ? "border-[#FF4D00] bg-[#FF4D00] text-white"
-                : "border-[#D4D3CC] bg-white text-[#111214] hover:border-[#111214]"
+                : "border-[#D4D3CC] bg-white text-[#111214] hover:border-[#111214] dark:border-[#282E38] dark:bg-[#13161B] dark:text-[#D4D6DC] dark:hover:border-[#FF4D00]"
             }`}
           >
             <Crosshair className="h-3 w-3" />
@@ -383,7 +392,7 @@ export function StressLabSection({
                 loadDirection: e.target.value as LoadDirectionMode,
               })
             }
-            className="font-mono-num rounded-[3px] border border-[#D4D3CC] bg-white px-2 py-1 text-[10px] font-semibold text-[#111214] focus:border-[#111214] focus:outline-none"
+            className="font-mono-num h-7 rounded-[3px] border border-[#D4D3CC] bg-white px-2 text-[10px] font-semibold text-[#111214] focus:border-[#111214] focus:outline-none dark:border-[#282E38] dark:bg-[#13161B] dark:text-[#F3F4F6] dark:focus:border-[#FF4D00]"
           >
             <option value="-Y">Load: -Y Bending</option>
             <option value="+X">Load: +X Tension</option>
@@ -398,7 +407,7 @@ export function StressLabSection({
               onResetBoundaryConditions();
             }}
             title="Reset Supports & Load Vector to Auto"
-            className="font-mono-num inline-flex items-center gap-1 rounded-[3px] border border-[#D4D3CC] bg-white px-2 py-1 text-[10px] font-semibold text-[#57585C] hover:border-[#111214] hover:text-[#111214] active:scale-95"
+            className="font-mono-num inline-flex h-7 items-center gap-1 rounded-[3px] border border-[#D4D3CC] bg-white px-2 text-[10px] font-semibold text-[#57585C] transition hover:border-[#111214] hover:text-[#111214] active:scale-95 dark:border-[#282E38] dark:bg-[#13161B] dark:text-[#9AA0AB] dark:hover:border-[#9AA0AB] dark:hover:text-[#F3F4F6]"
           >
             <RotateCcw className="h-3 w-3" />
             Reset BCs
@@ -407,10 +416,10 @@ export function StressLabSection({
           <button
             type="button"
             onClick={() => setShowFeMesh((v) => !v)}
-            className={`font-mono-num inline-flex items-center gap-1 rounded-[3px] border px-2 py-1 text-[10px] font-bold transition active:scale-95 ${
+            className={`font-mono-num inline-flex h-7 items-center gap-1 rounded-[3px] border px-2 text-[10px] font-bold transition active:scale-95 ${
               showFeMesh
-                ? "border-[#111214] bg-[#111214] text-[#F2F1EC]"
-                : "border-[#D4D3CC] bg-white text-[#111214] hover:border-[#111214]"
+                ? "border-[#111214] bg-[#111214] text-[#F2F1EC] dark:border-[#FF4D00] dark:bg-[#FF4D00] dark:text-white"
+                : "border-[#D4D3CC] bg-white text-[#111214] hover:border-[#111214] dark:border-[#282E38] dark:bg-[#13161B] dark:text-[#D4D6DC] dark:hover:border-[#9AA0AB]"
             }`}
           >
             <Grid3x3 className="h-3 w-3" />
@@ -464,30 +473,32 @@ export function StressLabSection({
       </div>
 
       {/* Von Mises Colorbar Legend + BC Key */}
-      <div className="flex flex-wrap items-center gap-3 rounded-[3px] border border-[#D4D3CC] bg-[#EAE9E3] px-3 py-1.5 font-mono-num text-[10px]">
-        <span className="font-bold tracking-[0.05em] text-[#111214] uppercase">
+      <div className="flex flex-wrap items-center gap-3 rounded-[3px] border border-[#D4D3CC] bg-[#EAE9E3] px-3 py-1.5 font-mono-num text-[10px] dark:border-[#282E38] dark:bg-[#191D24]">
+        <span className="font-bold tracking-[0.05em] text-[#111214] uppercase dark:text-[#F3F4F6]">
           Von Mises (MPa)
         </span>
-        <span className="text-[#57585C]">0</span>
+        <span className="text-[#57585C] dark:text-[#9AA0AB]">0</span>
         <div
-          className="h-2.5 min-w-[140px] flex-1 rounded-[2px] border border-black/15"
+          className="h-2.5 min-w-[140px] flex-1 rounded-[2px] border border-black/15 dark:border-white/10"
           style={{
             background:
               "linear-gradient(90deg, #2563EB 0%, #06B6D4 25%, #10B981 50%, #F59E0B 78%, #EF4444 100%)",
           }}
         />
-        <span className="font-bold text-[#B91C1C]">YIELD LIMIT (σ_y,eff)</span>
-        <span className="hidden text-[#D4D3CC] md:inline">|</span>
-        <span className="hidden items-center gap-1 text-[#57585C] md:inline-flex">
+        <span className="font-bold text-[#B91C1C] dark:text-[#F87171]">
+          YIELD LIMIT (σ_y,eff)
+        </span>
+        <span className="hidden text-[#D4D3CC] dark:text-[#282E38] md:inline">|</span>
+        <span className="hidden items-center gap-1 text-[#57585C] dark:text-[#9AA0AB] md:inline-flex">
           <span className="h-2 w-2 rounded-full bg-[#38BDF8]" /> Fixed Support
         </span>
-        <span className="hidden items-center gap-1 text-[#57585C] md:inline-flex">
+        <span className="hidden items-center gap-1 text-[#57585C] dark:text-[#9AA0AB] md:inline-flex">
           <ArrowDown className="h-3 w-3 text-[#FF4D00]" /> Load Vector
         </span>
       </div>
 
       {/* Virtual UTM Action Bar: ▶ RUN DESTRUCTIVE TEST + Synchronized Machined Sliders */}
-      <div className="grid grid-cols-1 gap-3 rounded-[3px] border border-[#D4D3CC] bg-[#EAE9E3] p-3 lg:grid-cols-12">
+      <div className="grid grid-cols-1 items-center gap-3 rounded-[3px] border border-[#D4D3CC] bg-[#EAE9E3] p-3 dark:border-[#282E38] dark:bg-[#191D24] lg:grid-cols-12">
         {/* Tactile Play/Pause Destructive Test Button */}
         <div className="flex flex-col justify-between gap-1.5 lg:col-span-3">
           <button
@@ -511,13 +522,13 @@ export function StressLabSection({
               </>
             )}
           </button>
-          <div className="font-mono-num text-center text-[9px] text-[#57585C]">
+          <div className="font-mono-num text-center text-[9px] text-[#57585C] dark:text-[#9AA0AB]">
             Ramps load smoothly at 60 FPS past material yield
           </div>
         </div>
 
         {/* 3 Synchronized Hardware Sliders */}
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3 lg:col-span-9">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3 lg:col-span-9">
           <HardwareSlider
             label={isPressureMode ? "Internal Load / Pressure" : "Applied Load"}
             readout={
@@ -571,22 +582,22 @@ export function StressLabSection({
       </div>
 
       {/* Honest Solver Telemetry Footer */}
-      <div className="font-mono-num flex flex-wrap items-center justify-between gap-2 rounded-[3px] border border-[#D4D3CC] bg-[#E2E1DA] px-3 py-1.5 text-[10px] text-[#3F4045]">
+      <div className="font-mono-num flex flex-wrap items-center justify-between gap-2 rounded-[3px] border border-[#D4D3CC] bg-[#E2E1DA] px-3 py-1.5 text-[10px] text-[#3F4045] dark:border-[#282E38] dark:bg-[#0F1217] dark:text-[#9AA0AB]">
         <span>
-          <strong className="text-[#111214]">Solver:</strong> 3D Linear-Elastic Hex8
-          Voxel FEA (EbE-PCG) ·{" "}
-          <strong className="text-[#111214]">
+          <strong className="text-[#111214] dark:text-[#F3F4F6]">Solver:</strong>{" "}
+          3D Linear-Elastic Hex8 Voxel FEA (EbE-PCG) ·{" "}
+          <strong className="text-[#111214] dark:text-[#F3F4F6]">
             {activeBase ? activeBase.elementCount.toLocaleString() : "—"} Elements
           </strong>{" "}
           ({activeBase ? `${activeBase.nodeCount.toLocaleString()} nodes` : "—"}) ·
           Solved in{" "}
-          <strong className="text-[#111214]">
+          <strong className="text-[#111214] dark:text-[#F3F4F6]">
             {activeBase ? `${activeBase.solveTimeMs} ms` : "—"}
           </strong>{" "}
           · Quasi-Isotropic Approximation for Composites
         </span>
         {activeBase && (
-          <span className="text-[#57585C]">
+          <span className="text-[#57585C] dark:text-[#6B7280]">
             PCG {activeBase.iterations} iters · res{" "}
             {activeBase.residual.toExponential(1)}
             {activeBase.droppedDisconnectedVoxels > 0
@@ -716,10 +727,10 @@ export function StressLabSection({
         </div>
 
         {/* Analytical Closed-Form Verification Reference */}
-        <div className="flex flex-col justify-between rounded-[4px] border border-[#D4D3CC] bg-white p-3 xl:col-span-5">
+        <div className="flex flex-col justify-between rounded-[4px] border border-[#D4D3CC] bg-white p-3 dark:border-[#282E38] dark:bg-[#191D24] xl:col-span-5">
           <div>
-            <div className="mb-2 flex items-center justify-between border-b border-[#E2E1DA] pb-1.5">
-              <span className="font-mono-num text-[10px] font-bold tracking-[0.06em] text-[#111214] uppercase">
+            <div className="mb-2 flex items-center justify-between border-b border-[#E2E1DA] pb-1.5 dark:border-[#282E38]">
+              <span className="font-mono-num text-[10px] font-bold tracking-[0.06em] text-[#111214] uppercase dark:text-[#F3F4F6]">
                 Analytical Reference · Bay A
               </span>
               <span className="font-mono-num text-[9.5px] font-semibold text-[#FF4D00]">
@@ -731,17 +742,17 @@ export function StressLabSection({
               {analyticalBayA.equations.slice(0, 4).map((eq) => (
                 <div
                   key={eq.symbol}
-                  className="flex items-baseline justify-between gap-2 border-b border-[#F0EFEA] pb-1 last:border-b-0"
+                  className="flex items-baseline justify-between gap-2 border-b border-[#F0EFEA] pb-1 last:border-b-0 dark:border-[#282E38]/70"
                 >
                   <div className="min-w-0">
-                    <span className="font-bold text-[#111214]">
+                    <span className="font-bold text-[#111214] dark:text-[#F3F4F6]">
                       {eq.symbol} = {eq.formula}
                     </span>
-                    <div className="truncate text-[9.5px] text-[#57585C]">
+                    <div className="truncate text-[9.5px] text-[#57585C] dark:text-[#9AA0AB]">
                       = {eq.substituted}
                     </div>
                   </div>
-                  <span className="shrink-0 font-bold text-[#111214]">
+                  <span className="shrink-0 font-bold text-[#111214] dark:text-[#F3F4F6]">
                     {eq.value_display}
                   </span>
                 </div>
@@ -751,20 +762,20 @@ export function StressLabSection({
 
           {/* 230W Cable Electrical Joule Loss Telemetry */}
           {analyticalBayA.electrical && analyticalBayB.electrical && (
-            <div className="mt-2 rounded-[3px] border border-[#FF4D00]/40 bg-[#FFF7F4] px-2.5 py-2 font-mono-num text-[10px]">
+            <div className="mt-2 rounded-[3px] border border-[#FF4D00]/40 bg-[#FFF7F4] px-2.5 py-2 font-mono-num text-[10px] dark:bg-[#FF4D00]/10">
               <div className="font-bold text-[#FF4D00] uppercase">
                 230W Cable Joule Loss (20V / 11.5A · 1m)
               </div>
-              <div className="mt-1 grid grid-cols-2 gap-2 text-[#111214]">
+              <div className="mt-1 grid grid-cols-2 gap-2 text-[#111214] dark:text-[#F3F4F6]">
                 <div>
-                  <span className="text-[#57585C]">Bay A: </span>
+                  <span className="text-[#57585C] dark:text-[#9AA0AB]">Bay A: </span>
                   <strong>
                     {analyticalBayA.electrical.joule_loss_w.toFixed(2)} W
                   </strong>{" "}
                   ({analyticalBayA.electrical.voltage_drop_v.toFixed(2)} V)
                 </div>
                 <div>
-                  <span className="text-[#57585C]">Bay B: </span>
+                  <span className="text-[#57585C] dark:text-[#9AA0AB]">Bay B: </span>
                   <strong>
                     {analyticalBayB.electrical.joule_loss_w.toFixed(2)} W
                   </strong>{" "}
@@ -800,23 +811,28 @@ function HardwareSlider({
   onChange,
   stops,
 }: HardwareSliderProps) {
+  const pct = Math.max(0, Math.min(100, ((value - min) / Math.max(max - min, 1)) * 100));
   return (
-    <div className="space-y-1.5">
+    <div className="flex flex-col justify-between gap-2">
       <div className="flex items-center justify-between gap-2">
-        <span className="font-mono-num text-[10px] font-bold tracking-[0.05em] text-[#57585C] uppercase">
+        <span className="font-mono-num text-[10px] font-bold tracking-[0.05em] text-[#57585C] uppercase dark:text-[#9AA0AB]">
           {label}
         </span>
-        <span className="font-mono-num rounded-[2px] bg-[#111214] px-1.5 py-0.5 text-[10.5px] font-bold text-[#F2F1EC]">
+        <span className="font-mono-num min-w-[68px] rounded-[2px] bg-[#111214] px-1.5 py-0.5 text-center text-[10.5px] font-bold text-[#F2F1EC] dark:bg-[#0C0E11] dark:text-[#F3F4F6] dark:ring-1 dark:ring-[#282E38]">
           {readout}
         </span>
       </div>
       <input
         type="range"
+        aria-label={label}
         min={min}
         max={max}
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
+        style={{
+          background: `linear-gradient(to right, var(--accent-orange) 0%, var(--accent-orange) ${pct}%, var(--slider-track) ${pct}%, var(--slider-track) 100%)`,
+        }}
         className="console-slider w-full"
       />
       <div className="flex items-center justify-between gap-1 font-mono-num text-[9.5px]">
@@ -827,10 +843,10 @@ function HardwareSlider({
               key={s.label}
               type="button"
               onClick={() => onChange(s.val)}
-              className={`rounded-[2px] px-1 py-0.5 transition active:scale-95 ${
+              className={`rounded-[2px] px-1.5 py-0.5 transition active:scale-95 ${
                 active
                   ? "bg-[#FF4D00] font-bold text-white"
-                  : "text-[#57585C] hover:bg-white hover:text-[#111214]"
+                  : "text-[#57585C] hover:bg-white hover:text-[#111214] dark:text-[#9AA0AB] dark:hover:bg-[#1E232C] dark:hover:text-[#F3F4F6]"
               }`}
             >
               {s.label}

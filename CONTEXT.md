@@ -12,23 +12,21 @@
   - `mesh-utils.ts`: Universal `.STL`/`.OBJ` loader & normalizer, signed volume calculator, `.STL` exporter, plus 7 watertight procedural meshes (`rotor_arm`, `pressurized_pipe`, `motor_mount`, `landing_skid`, `i_beam`, `astm_dogbone`, `electrical_conductor`).
   - `hex8-solver.ts`: Pure 3D scanline parity voxelizer, 6-connected largest-component debris cleaner, exact 2×2×2 Gauss $24\times24$ Hex8 stiffness $[K_e(E,\nu)]$, matrix-free EbE-PCG solver, 3D Cauchy/Von Mises stress recovery, trilinear surface interpolation, and instant 60 FPS linear Load/Temp scaling.
   - `fea-worker.ts` & `fea-client.ts`: Dedicated ES module Web Worker with transferable buffers + LRU cache keyed by `(meshId, resolution, BCs, nu)`.
-- **AI API Boundary (`server/index.ts`)**:
-  - `import "dotenv/config"` at line 1, 2500ms timeout guard, automatic `gemini-2.5-flash` → `gemini-3.5-flash-lite` 404 recovery, explicit `ai_status` (`live | fallback_error | offline`) & `parse_error`, `suggested_geometry` routing, and deterministic offline fallback.
-- **Tactile Aerospace Instrument UI (`src/components/`, `src/App.tsx`)**:
-  - Header (`52px`): `AEROMAT // FEA MATERIALS LAB`, 4 Viva Presets (`01 Rotor Arm`, `02 Thermal Mount`, `03 Water Pipe`, `04 230W Cable`), primary `Upload .STL / .OBJ`, `Export .STL`, `Print Lab Report`.
-  - Control Console (`300px`, sticky): NL Query + Web Speech API Voice Mic button, 3 Priority Modes (`Max Perf / Balanced / Low Cost`) + collapsible Advanced Weights, Hard Constraints.
-  - Hero 3D FEA & Virtual UTM Lab: Dual-Bay Head-to-Head + Single Expanded views, click-to-pick Fixed Support / Load Vector raycasting, `Show FE Mesh` Hex8 wireframe overlay, `▶ RUN DESTRUCTIVE TEST` 60 FPS auto-ramper, coupled $\sigma\text{–}\varepsilon$ oscilloscope, analytical verification check, memoized Ranked Shortlist & Ashby/Pareto chart, shared `SlideOverDrawer`, and 1-page `@media print` Lab Report.
-- **Verification**: All 17 automated tests in `scripts/test-engine.ts` pass (including Hex8 cantilever benchmark & disconnected STL cleanup). Fixed production blank-screen circular chunk bug (`recharts -> vendor -> recharts`) in `vite.config.ts` and verified clean production rendering via `vite preview`.
+- **AI API Boundary (`server/handlers.ts`, `server/index.ts`, `api/*.ts`)**:
+  - Shared framework-agnostic handlers (`handleHealth`, `handleParseMission`, `handleExplainTradeoffs`) powering both local Express (`server/index.ts`) and native Vercel Serverless Functions (`api/health.ts`, `api/parse-mission.ts`, `api/explain-tradeoffs.ts`), reading `GEMINI_API_KEY`/`GEMINI_MODEL` dynamically at runtime with 15s timeout guard, automatic 404 model fallback, and deterministic offline fallback.
+- **Tactile Aerospace Instrument UI (`src/components/`, `src/App.tsx`, `src/index.css`)**:
+  - Light + Dark Mode (`#F2F1EC` anodized stone / `#0C0E11` matte obsidian) with Sun/Moon header toggle, `localStorage` persistence, and zero-flash pre-paint init in `index.html`.
+  - Uniform control heights (`h-8` header, `h-7` toolbars), orange-filled hardware sliders with fixed-width `tabular-nums` readouts, and full dark-mode parity across Control Console, 3D FEA Lab, Shortlist, Ashby/Pareto Chart, Briefing, and SlideOverDrawer.
+  - Hardened 3D Hex8 simulation stability: mesh-ID-tagged worker solutions, smooth `tanh` deformation clamping with finite guards, deformed-vertex-locked failure beacon, `polygonOffset` anti-z-fighting, `useDeferredValue` table updates, decoupled oscilloscope curve memoization, debounced length scaling, and auto-pausing destructive test on manual Load drag.
+- **Verification**: All 17 automated tests in `scripts/test-engine.ts` pass; `tsc --noEmit && vite build` exits `0` with zero circular chunk warnings; Vercel `api/*.ts` smoke tests return `200 OK`; live browser preview verified Light/Dark mode, smooth slider drags, destructive test auto-pause, and zero JS/WebGL errors.
 
 ## Key Decisions
 - Kept pure React + Vite + TypeScript + Express + Vanilla Three.js (no Next.js, no database, no `@react-three/fiber`).
-- Separated linear-elastic base Hex8 solve (off-thread Web Worker) from Load/Temp scaling (synchronous 60 FPS main thread) so dragging Virtual UTM sliders has zero solver latency.
-- Preserved `#F2F1EC` anodized-stone instrument chassis + `#0F1114` matte-obsidian 3D stress chambers + `#FF4D00` Safety Orange accent (`.impeccable/config.json` narrow ignore on `index.html`).
+- Exposed `/api/health`, `/api/parse-mission`, and `/api/explain-tradeoffs` as native Vercel Web API Functions (`api/*.ts`) backed by `server/handlers.ts` so both `npm run dev` and Vercel production share one source of truth.
 - Restricted `vite.config.ts` `manualChunks` to standalone `three` only to prevent Rollup circular chunk initialization crashes with React/Recharts in production.
 
 ## Known Issues / Blockers
-- Vercel static deploy (`material-el.vercel.app`) needs a git commit + push to pick up the `vite.config.ts` fix; `/api/*` Express endpoints (`server/index.ts`) are not yet wrapped as Vercel Functions for cloud AI routes.
-- Gemini free-tier endpoints may occasionally return transient `503 UNAVAILABLE`; handled transparently via `ai_status: "fallback_error"` + deterministic fallback without blocking UI.
+- `GEMINI_API_KEY` in Vercel project settings currently shows `Needs Attention` and should be re-entered/updated in Vercel before testing live Gemini responses on `material-el.vercel.app` (deterministic fallback will still work seamlessly until then).
 
 ## Exact Next Step
-- Commit & push `vite.config.ts` to trigger Vercel redeploy (and optionally add Vercel `api/` wrappers if live Gemini API routes are desired on `material-el.vercel.app`).
+- Commit & push these changes to `origin/main` so Vercel deploys the new `api/` endpoints, simulation stability fixes, UI polish, and dark mode.

@@ -1,14 +1,21 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   :root {
+    color-scheme: light;
     --bg-chassis: #f2f1ec;
+    --bg-panel: #f7f6f2;
     --bg-console: #eae9e3;
-    --bg-recessed: #e9e8e2;
+    --bg-recessed: #e2e1da;
+    --bg-elevated: #ffffff;
     --bg-chamber: #0f1114;
     --ink-primary: #111214;
     --ink-muted: #57585c;
     --border-machined: #d4d3cc;
+    --grid-dot: #cfcec6;
+    --slider-track: #c7c6be;
+    --slider-thumb-bg: #111214;
     --accent-orange: #ff4d00;
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
@@ -17,10 +24,28 @@
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   }
 
+  :root.dark {
+    color-scheme: dark;
+    --bg-chassis: #0c0e11;
+    --bg-panel: #13161b;
+    --bg-console: #191d24;
+    --bg-recessed: #0f1217;
+    --bg-elevated: #1e232c;
+    --bg-chamber: #080a0d;
+    --ink-primary: #f3f4f6;
+    --ink-muted: #9aa0ab;
+    --border-machined: #282e38;
+    --grid-dot: #1f2530;
+    --slider-track: #2e3542;
+    --slider-thumb-bg: #f3f4f6;
+    --accent-orange: #ff5a14;
+  }
+
   body {
     font-family: var(--font-sans);
     background-color: var(--bg-chassis);
     color: var(--ink-primary);
+    transition: background-color 180ms var(--ease-out), color 180ms var(--ease-out);
   }
 
   .font-display {
@@ -38,57 +63,65 @@
     height: 7px;
   }
   ::-webkit-scrollbar-track {
-    background: #e9e8e2;
+    background: var(--bg-recessed);
   }
   ::-webkit-scrollbar-thumb {
-    background: #b8b7af;
+    background: var(--border-machined);
     border-radius: 2px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #57585c;
+    background: var(--ink-muted);
   }
 }
 
 /* Subtle engineering micro-dot drafting paper grid */
 .drafting-dot-grid {
-  background-color: #f2f1ec;
-  background-image: radial-gradient(#cfcec6 1px, transparent 1px);
+  background-color: var(--bg-chassis);
+  background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
   background-size: 16px 16px;
 }
 
-/* Calibrated hardware slider (dark thumb + Safety Orange detent border) */
+/* Calibrated hardware slider (machined thumb + Safety Orange detent border) */
 input[type="range"].console-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 3px;
-  border-radius: 1px;
-  background: #c7c6be;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--slider-track);
   outline: none;
   cursor: pointer;
+  touch-action: none;
 }
 
 input[type="range"].console-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 10px;
-  height: 16px;
+  width: 12px;
+  height: 18px;
   border-radius: 2px;
-  background: #111214;
-  border: 1.5px solid #ff4d00;
+  background: var(--slider-thumb-bg);
+  border: 1.5px solid var(--accent-orange);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
   cursor: pointer;
-  transition: transform 140ms var(--ease-out);
+  transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
+}
+
+input[type="range"].console-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.06);
 }
 
 input[type="range"].console-slider:active::-webkit-slider-thumb {
-  transform: scale(0.92);
+  transform: scale(0.94);
+  box-shadow: 0 0 0 3px rgba(255, 77, 0, 0.25);
 }
 
 input[type="range"].console-slider::-moz-range-thumb {
-  width: 10px;
-  height: 16px;
+  width: 12px;
+  height: 18px;
   border-radius: 2px;
-  background: #111214;
-  border: 1.5px solid #ff4d00;
+  background: var(--slider-thumb-bg);
+  border: 1.5px solid var(--accent-orange);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
   cursor: pointer;
 }
 
@@ -97,7 +130,32 @@ input[type="range"].console-slider::-moz-range-thumb {
   transition: transform 260ms var(--ease-drawer), opacity 200ms var(--ease-out);
 }
 
+/* Scoped dark-mode surface & text harmonizer for SlideOverDrawer content */
+.dark .drawer-panel .bg-white {
+  background-color: #191d24;
+}
+.dark .drawer-panel .bg-\[\#F7F7F8\],
+.dark .drawer-panel .bg-\[\#F7F6F2\] {
+  background-color: #0f1217;
+}
+.dark .drawer-panel .border-\[\#E4E4E7\],
+.dark .drawer-panel .border-\[\#D4D4D8\],
+.dark .drawer-panel .border-\[\#D4D3CC\],
+.dark .drawer-panel .divide-\[\#E4E4E7\] > :not(:last-child) {
+  border-color: #282e38;
+}
+.dark .drawer-panel .text-\[\#0A0A0A\],
+.dark .drawer-panel .text-\[\#111214\] {
+  color: #f3f4f6;
+}
+.dark .drawer-panel .text-\[\#52525B\],
+.dark .drawer-panel .text-\[\#57585C\],
+.dark .drawer-panel .text-\[\#71717A\] {
+  color: #9aa0ab;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  body,
   .drawer-panel,
   input[type="range"].console-slider::-webkit-slider-thumb {
     transition: none;

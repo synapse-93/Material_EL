@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import * as THREE from "three";
 import { RotateCcw } from "lucide-react";
 import type {
@@ -32,7 +32,7 @@ const COLOR_STOPS: ReadonlyArray<{ t: number; r: number; g: number; b: number }>
 ];
 
 function sampleVonMisesRgb(ratio: number, out: [number, number, number]): void {
-  const c = Math.max(0, Math.min(1, ratio));
+  const c = Number.isFinite(ratio) ? Math.max(0, Math.min(1, ratio)) : 0;
   for (let i = 0; i < COLOR_STOPS.length - 1; i++) {
     const a = COLOR_STOPS[i];
     const b = COLOR_STOPS[i + 1];
@@ -50,7 +50,7 @@ function sampleVonMisesRgb(ratio: number, out: [number, number, number]): void {
   out[2] = last.b;
 }
 
-export function CadStressViewport({
+export const CadStressViewport = memo(function CadStressViewport({
   bayLabel,
   material,
   meshAsset,
@@ -80,9 +80,13 @@ export function CadStressViewport({
     failureBeacon: THREE.Mesh;
     sceneScale: number;
     maxDimMm: number;
+    lastW: number;
+    lastH: number;
     orbit: { theta: number; phi: number; radius: number };
     updateCamera: () => void;
+    requestRender: () => void;
     failureActive: boolean;
+    peakVertexIndex: number;
   } | null>(null);
 
   // Initialize Three.js scene once
@@ -93,8 +97,8 @@ export function CadStressViewport({
     const scene = new THREE.Scene();
     scene.background = new THREE.Color("#0F1114");
 
-    const width = Math.max(container.clientWidth, 240);
-    const height = Math.max(container.clientHeight, 220);
+    const width = Math.max(Math.round(container.clientWidth), 240);
+    const height = Math.max(Math.round(container.clientHeight), 220);
 
     const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 120);
     const renderer = new THREE.WebGLRenderer({
@@ -103,7 +107,10 @@ export function CadStressViewport({
       powerPreference: "high-performance",
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(width, height);
+    renderer.setSize(width, height, false);
+    renderer.domElement.style.width = "100%";
+    renderer.domElement.style.height = "100%";
+    renderer.domElement.style.display = "block";
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
     container.innerHTML = "";
@@ -131,11 +138,11 @@ export function CadStressViewport({
     meshGroup.add(bcGroup);
 
     // Peak stress failure beacon (hidden when SAFE)
-    const beaconGeo = new THREE.SphereGeometry(0.18, 20, 16);
+    const beaconGeo = new THREE.SphereGeometry(0.15, 20, 16);
     const beaconMat = new THREE.MeshBasicMaterial({
       color: 0xff2a00,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.78,
       depthTest: false,
     });
     const failureBeacon = new THREE.Mesh(beaconGeo, beaconMat);
@@ -143,6 +150,11 @@ export function CadStressViewport({
     meshGroup.add(failureBeacon);
 
     const orbit = { theta: 0.56, phi: 1.15, radius: 6.4 };
+    let needsRender = true;
+    const requestRender = () => {
+      needsRender = true;
+    };
+
     const updateCamera = () => {
       const sinPhi = Math.sin(orbit.phi);
       camera.position.set(
@@ -151,6 +163,7 @@ export function CadStressViewport({
         orbit.radius * sinPhi * Math.cos(orbit.theta)
       );
       camera.lookAt(0, -0.05, 0);
+      requestRender();
     };
     updateCamera();
 
@@ -165,9 +178,13 @@ export function CadStressViewport({
       failureBeacon,
       sceneScale: 0.02,
       maxDimMm: 180,
+      lastW: width,
+      lastH: height,
       orbit,
       updateCamera,
+      requestRender,
       failureActive: false,
+      peakVertexIndex: -1,
     };
     sceneRefs.current = state;
 
@@ -181,6 +198,7 @@ export function CadStressViewport({
     const pointerNdc = new THREE.Vector2();
 
     const onPointerDown = (ev: PointerEvent) => {
+      if (ev.button !== 0) return;
       dragging = true;
       downX = ev.clientX;
       downY = ev.clientY;
@@ -198,12 +216,15 @@ export function CadStressViewport({
       orbit.phi = Math.max(0.2, Math.min(Math.PI - 0.2, orbit.phi - dy * 0.0085));
       updateCamera();
     };
-    const onPointerUp = (ev: PointerEvent) => {
-      const moved = Math.hypot(ev.clientX - downX, ev.clientY - downY);
+    const releaseDrag = (ev: PointerEvent) => {
       dragging = false;
       if (renderer.domElement.hasPointerCapture(ev.pointerId)) {
         renderer.domElement.releasePointerCapture(ev.pointerId);
       }
+    };
+    const onPointerUp = (ev: PointerEvent) => {
+      const moved = Math.hypot(ev.clientX - downX, ev.clientY - downY);
+      releaseDrag(ev);
 
       if (
         moved < 5 &&
@@ -232,19 +253,35 @@ export function CadStressViewport({
       orbit.radius = Math.max(2.8, Math.min(13.5, orbit.radius + ev.deltaY * 0.005));
       updateCamera();
     };
+    const onContextLost = (ev: Event) => {
+      ev.preventDefault();
+    };
+    const onContextRestored = () => {
+      requestRender();
+    };
 
     renderer.domElement.addEventListener("pointerdown", onPointerDown);
     renderer.domElement.addEventListener("pointermove", onPointerMove);
     renderer.domElement.addEventListener("pointerup", onPointerUp);
+    renderer.domElement.addEventListener("pointercancel", releaseDrag);
     renderer.domElement.addEventListener("wheel", onWheel, { passive: false });
+    renderer.domElement.addEventListener("webglcontextlost", onContextLost);
+    renderer.domElement.addEventListener("webglcontextrestored", onContextRestored);
 
     const resizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        const w = Math.max(entry.contentRect.width, 160);
-        const h = Math.max(entry.contentRect.height, 160);
+        const w = Math.max(Math.round(entry.contentRect.width), 160);
+        const h = Math.max(Math.round(entry.contentRect.height), 160);
+        if (Math.abs(w - state.lastW) <= 1 && Math.abs(h - state.lastH) <= 1) {
+          continue;
+        }
+        state.lastW = w;
+        state.lastH = h;
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
-        renderer.setSize(w, h);
+        renderer.setSize(w, h, false);
+        renderer.render(scene, camera);
+        needsRender = false;
       }
     });
     resizeObserver.observe(container);
@@ -253,10 +290,14 @@ export function CadStressViewport({
     const animate = () => {
       rafId = requestAnimationFrame(animate);
       if (state.failureActive && state.failureBeacon.visible) {
-        const pulse = 1 + 0.35 * Math.sin(performance.now() * 0.011);
+        const pulse = 1 + 0.3 * Math.sin(performance.now() * 0.009);
         state.failureBeacon.scale.setScalar(pulse);
+        needsRender = true;
       }
-      renderer.render(scene, camera);
+      if (needsRender) {
+        renderer.render(scene, camera);
+        needsRender = false;
+      }
     };
     animate();
 
@@ -266,7 +307,10 @@ export function CadStressViewport({
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
       renderer.domElement.removeEventListener("pointerup", onPointerUp);
+      renderer.domElement.removeEventListener("pointercancel", releaseDrag);
       renderer.domElement.removeEventListener("wheel", onWheel);
+      renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
+      renderer.domElement.removeEventListener("webglcontextrestored", onContextRestored);
       beaconGeo.dispose();
       beaconMat.dispose();
       renderer.dispose();
@@ -295,6 +339,7 @@ export function CadStressViewport({
     const sceneScale = 4.3 / maxDimMm;
     state.sceneScale = sceneScale;
     state.maxDimMm = maxDimMm;
+    state.peakVertexIndex = -1;
 
     const geom = new THREE.BufferGeometry();
     const posCopy = new Float32Array(meshAsset.positions.length);
@@ -304,9 +349,9 @@ export function CadStressViewport({
     const vertCount = Math.floor(posCopy.length / 3);
     const colors = new Float32Array(vertCount * 3);
     for (let i = 0; i < vertCount; i++) {
-      colors[i * 3] = 0.25;
-      colors[i * 3 + 1] = 0.45;
-      colors[i * 3 + 2] = 0.78;
+      colors[i * 3] = 0.22;
+      colors[i * 3 + 1] = 0.44;
+      colors[i * 3 + 2] = 0.82;
     }
 
     geom.setAttribute("position", new THREE.BufferAttribute(posCopy, 3));
@@ -316,13 +361,17 @@ export function CadStressViewport({
     const mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.42,
-      metalness: 0.22,
+      metalness: 0.2,
       side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1,
     });
 
     const mesh = new THREE.Mesh(geom, mat);
     state.meshGroup.add(mesh);
     state.surfaceMesh = mesh;
+    state.requestRender();
   }, [meshAsset]);
 
   // Rebuild Hex8 FE wireframe + BC markers whenever base solution changes
@@ -331,7 +380,6 @@ export function CadStressViewport({
     const state = sceneRefs.current;
     if (!state) return;
 
-    // Clean previous wireframe
     if (state.wireframeLines) {
       state.meshGroup.remove(state.wireframeLines);
       state.wireframeLines.geometry.dispose();
@@ -339,7 +387,6 @@ export function CadStressViewport({
       state.wireframeLines = null;
     }
 
-    // Clean previous BC markers
     while (state.bcGroup.children.length > 0) {
       const child = state.bcGroup.children.pop()!;
       child.traverse((obj) => {
@@ -350,8 +397,29 @@ export function CadStressViewport({
       });
     }
 
-    if (!baseSol) return;
+    if (!baseSol || baseSol.surfaceDispRef.length !== meshAsset.positions.length) {
+      state.requestRender();
+      return;
+    }
     const sc = state.sceneScale;
+
+    // Cache nearest surface vertex to peakStressPoint so failure beacon tracks deformed geometry
+    const [px, py, pz] = baseSol.peakStressPoint;
+    const basePos = meshAsset.positions;
+    const vertCount = Math.floor(basePos.length / 3);
+    let bestV = -1;
+    let bestD2 = Infinity;
+    for (let v = 0; v < vertCount; v++) {
+      const dx = basePos[v * 3] - px;
+      const dy = basePos[v * 3 + 1] - py;
+      const dz = basePos[v * 3 + 2] - pz;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        bestV = v;
+      }
+    }
+    state.peakVertexIndex = bestV;
 
     // 1. Hex8 Voxel Wireframe Overlay ("Show FE Mesh")
     const wireCoords = new Float32Array(baseSol.wireframePositions.length);
@@ -363,7 +431,7 @@ export function CadStressViewport({
     const wireMat = new THREE.LineBasicMaterial({
       color: 0xe2e8f0,
       transparent: true,
-      opacity: 0.34,
+      opacity: 0.28,
     });
     const wireLines = new THREE.LineSegments(wireGeom, wireMat);
     wireLines.visible = showFeMesh;
@@ -407,6 +475,7 @@ export function CadStressViewport({
     );
     const arrow = new THREE.ArrowHelper(dir, origin, arrowLen, 0xff4d00, 0.26, 0.16);
     state.bcGroup.add(arrow);
+    state.requestRender();
   }, [baseSol, meshAsset]);
 
   // Toggle FE wireframe visibility instantly
@@ -414,6 +483,7 @@ export function CadStressViewport({
     const state = sceneRefs.current;
     if (state?.wireframeLines) {
       state.wireframeLines.visible = showFeMesh;
+      state.requestRender();
     }
   }, [showFeMesh]);
 
@@ -433,32 +503,49 @@ export function CadStressViewport({
     const stressRef = evaluation.base.surfaceStressRef;
     const vertCount = Math.floor(basePos.length / 3);
 
-    if (dispRef.length !== basePos.length) return;
+    if (dispRef.length !== basePos.length || posArr.length !== basePos.length) {
+      return;
+    }
 
     const sc = state.sceneScale;
     const yieldMpa = Math.max(evaluation.effectiveYieldMpa, 1);
 
-    // Visual exaggeration capped to 34% of part span so failed parts stay dramatically inside frame
-    const rawVisualDispMm = evaluation.maxDisplacementMm * deformationScale;
+    // Smooth C∞ asymptotic clamp via tanh so crossing high load/temp/scale never snaps or explodes vertices
+    const rawVisualDispMm = Number.isFinite(evaluation.maxDisplacementMm)
+      ? Math.max(0, evaluation.maxDisplacementMm * deformationScale)
+      : 0;
     const maxAllowedVisualMm = state.maxDimMm * 0.34;
+    const smoothVisualDispMm =
+      rawVisualDispMm > 1e-6
+        ? maxAllowedVisualMm * Math.tanh(rawVisualDispMm / maxAllowedVisualMm)
+        : 0;
     const clampRatio =
-      rawVisualDispMm > maxAllowedVisualMm && rawVisualDispMm > 1e-6
-        ? maxAllowedVisualMm / rawVisualDispMm
-        : 1.0;
-    const effectiveDispMult = evaluation.dispScale * deformationScale * clampRatio;
+      rawVisualDispMm > 1e-6 ? smoothVisualDispMm / rawVisualDispMm : 1.0;
+
+    const rawDispMult = evaluation.dispScale * deformationScale * clampRatio;
+    const effectiveDispMult = Number.isFinite(rawDispMult) ? rawDispMult : 0;
+    const safeStressScale = Number.isFinite(evaluation.stressScale)
+      ? evaluation.stressScale
+      : 0;
 
     const isThermalFail = evaluation.failureMode === "THERMAL_SOFTENING";
     const rgb: [number, number, number] = [0, 0, 0];
 
     for (let v = 0; v < vertCount; v++) {
       const i3 = v * 3;
-      posArr[i3] = (basePos[i3] + dispRef[i3] * effectiveDispMult) * sc;
-      posArr[i3 + 1] =
-        (basePos[i3 + 1] + dispRef[i3 + 1] * effectiveDispMult) * sc;
-      posArr[i3 + 2] =
-        (basePos[i3 + 2] + dispRef[i3 + 2] * effectiveDispMult) * sc;
+      const dx = dispRef[i3];
+      const dy = dispRef[i3 + 1];
+      const dz = dispRef[i3 + 2];
 
-      const vm = stressRef[v] * evaluation.stressScale;
+      const nx = (basePos[i3] + (Number.isFinite(dx) ? dx * effectiveDispMult : 0)) * sc;
+      const ny = (basePos[i3 + 1] + (Number.isFinite(dy) ? dy * effectiveDispMult : 0)) * sc;
+      const nz = (basePos[i3 + 2] + (Number.isFinite(dz) ? dz * effectiveDispMult : 0)) * sc;
+
+      posArr[i3] = nx;
+      posArr[i3 + 1] = ny;
+      posArr[i3 + 2] = nz;
+
+      const vm = (Number.isFinite(stressRef[v]) ? stressRef[v] : 0) * safeStressScale;
       const ratio = vm / yieldMpa;
       sampleVonMisesRgb(ratio, rgb);
 
@@ -476,15 +563,27 @@ export function CadStressViewport({
     posAttr.needsUpdate = true;
     colAttr.needsUpdate = true;
     geom.computeVertexNormals();
+    geom.computeBoundingSphere();
 
-    // Update failure beacon position & state
+    // Update failure beacon position (locked onto deformed peak vertex so it never detaches!)
     const failed = evaluation.failureMode !== "SAFE";
     state.failureActive = failed;
     state.failureBeacon.visible = failed;
     if (failed) {
-      const [px, py, pz] = evaluation.base.peakStressPoint;
-      state.failureBeacon.position.set(px * sc, py * sc, pz * sc);
+      if (state.peakVertexIndex >= 0 && state.peakVertexIndex < vertCount) {
+        const pi3 = state.peakVertexIndex * 3;
+        state.failureBeacon.position.set(
+          posArr[pi3],
+          posArr[pi3 + 1],
+          posArr[pi3 + 2]
+        );
+      } else {
+        const [px, py, pz] = evaluation.base.peakStressPoint;
+        state.failureBeacon.position.set(px * sc, py * sc, pz * sc);
+      }
     }
+
+    state.requestRender();
   }, [evaluation, meshAsset, deformationScale]);
 
   const handleResetView = () => {
@@ -582,7 +681,7 @@ export function CadStressViewport({
 
       {/* Pick-Mode Instruction Pill */}
       {pickMode !== "orbit" && (
-        <div className="pointer-events-none absolute top-14 left-1/2 z-10 -translate-x-1/2 rounded-[2px] border border-[#FF4D00] bg-[#0F1114]/90 px-2.5 py-1 font-mono-num text-[10px] font-bold text-[#FDBA74] uppercase">
+        <div className="pointer-events-none absolute top-14 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-[2px] border border-[#FF4D00] bg-[#0F1114]/90 px-2.5 py-1 font-mono-num text-[10px] font-bold text-[#FDBA74] uppercase">
           {pickMode === "support"
             ? "CLICK 3D MESH TO PLACE FIXED SUPPORT (BLUE)"
             : "CLICK 3D MESH TO PLACE LOAD VECTOR (ORANGE)"}
@@ -591,7 +690,7 @@ export function CadStressViewport({
 
       {/* Critical Failure Alert Strip */}
       {evaluation && failureMode !== "SAFE" && pickMode === "orbit" && (
-        <div className="pointer-events-none absolute top-14 left-1/2 z-10 -translate-x-1/2 rounded-[2px] border border-[#EF4444]/80 bg-[#7F1D1D]/85 px-2.5 py-0.5 font-mono-num text-[10px] font-bold tracking-[0.04em] text-[#FEE2E2]">
+        <div className="pointer-events-none absolute top-14 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-[2px] border border-[#EF4444]/80 bg-[#7F1D1D]/85 px-2.5 py-0.5 font-mono-num text-[10px] font-bold tracking-[0.04em] text-[#FEE2E2]">
           {failureMode === "THERMAL_SOFTENING"
             ? `T_op (${evaluation.operatingTempC} °C) > T_max (${material.max_service_temp_c} °C)`
             : `VON MISES EXCEEDED σ_y,eff (${evaluation.effectiveYieldMpa.toFixed(1)} MPa)`}
@@ -601,7 +700,7 @@ export function CadStressViewport({
       {/* Three.js Canvas Mount */}
       <div
         ref={mountRef}
-        className={`w-full select-none ${heightClass} ${cursorClass}`}
+        className={`w-full touch-none select-none ${heightClass} ${cursorClass}`}
       />
 
       {/* Bottom Live Hex8 Telemetry HUD Strip */}
@@ -650,7 +749,7 @@ export function CadStressViewport({
       </div>
     </div>
   );
-}
+});
 
 function HudCell({
   label,
