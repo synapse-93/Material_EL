@@ -30,7 +30,8 @@
     ],
     "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Hexcel HexPly AS4/3501-6)",
     "electrical_conductivity_ms_m": 0.03,
-    "thermal_conductivity_w_mk": 7.0
+    "thermal_conductivity_w_mk": 7.0,
+    "poisson_ratio": 0.28
   },
   {
     "id": "cfrp_ud_t700",
@@ -64,7 +65,8 @@
     ],
     "source_ref": "Toray T700S Datasheet / MatWeb Carbon-Epoxy Laminate",
     "electrical_conductivity_ms_m": 0.03,
-    "thermal_conductivity_w_mk": 6.5
+    "thermal_conductivity_w_mk": 6.5,
+    "poisson_ratio": 0.28
   },
   {
     "id": "cfrp_qi_t300",
@@ -98,7 +100,8 @@
     ],
     "source_ref": "_raw_archive/material_atlas_sourced_data.csv (PMC7078609 / Granta QI CFRP)",
     "electrical_conductivity_ms_m": 0.02,
-    "thermal_conductivity_w_mk": 4.5
+    "thermal_conductivity_w_mk": 4.5,
+    "poisson_ratio": 0.3
   },
   {
     "id": "cfrp_woven_3k",
@@ -132,7 +135,8 @@
     ],
     "source_ref": "Ashby CES EduPack / MatWeb 3K Woven CFRP",
     "electrical_conductivity_ms_m": 0.025,
-    "thermal_conductivity_w_mk": 5.0
+    "thermal_conductivity_w_mk": 5.0,
+    "poisson_ratio": 0.3
   },
   {
     "id": "cfrp_hm_m40j",
@@ -164,7 +168,8 @@
     ],
     "source_ref": "Toray M40J Datasheet / ASM Composites Handbook",
     "electrical_conductivity_ms_m": 0.06,
-    "thermal_conductivity_w_mk": 45.0
+    "thermal_conductivity_w_mk": 45.0,
+    "poisson_ratio": 0.27
   },
   {
     "id": "g10_fr4",
@@ -198,7 +203,8 @@
     ],
     "source_ref": "NEMA LI-1 Grade FR-4 / MatWeb G10 Epoxy-Glass",
     "electrical_conductivity_ms_m": 0.0,
-    "thermal_conductivity_w_mk": 0.35
+    "thermal_conductivity_w_mk": 0.35,
+    "poisson_ratio": 0.26
   },
   {
     "id": "gfrp_e_glass",
@@ -232,7 +238,8 @@
     ],
     "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Granta Isotropic GFRP)",
     "electrical_conductivity_ms_m": 0.0,
-    "thermal_conductivity_w_mk": 0.35
+    "thermal_conductivity_w_mk": 0.35,
+    "poisson_ratio": 0.28
   },
   {
     "id": "gfrp_s2_glass",
@@ -265,7 +272,8 @@
     ],
     "source_ref": "AGY S-2 Glass Datasheet / MatWeb Structural Composite",
     "electrical_conductivity_ms_m": 0.0,
-    "thermal_conductivity_w_mk": 0.42
+    "thermal_conductivity_w_mk": 0.42,
+    "poisson_ratio": 0.28
   },
   {
     "id": "kevlar_49_epoxy",
@@ -298,7 +306,8 @@
     ],
     "source_ref": "_raw_archive/material_atlas_sourced_data.csv (PMC11644796 / Granta Aramid)",
     "electrical_conductivity_ms_m": 0.0,
-    "thermal_conductivity_w_mk": 0.25
+    "thermal_conductivity_w_mk": 0.25,
+    "poisson_ratio": 0.34
   },
   {
     "id": "basalt_epoxy",
@@ -332,7 +341,8 @@
     ],
     "source_ref": "MatWeb / Ashby Mineral Basalt-Epoxy Laminate",
     "electrical_conductivity_ms_m": 0.0,
-    "thermal_conductivity_w_mk": 0.38
+    "thermal_conductivity_w_mk": 0.38,
+    "poisson_ratio": 0.26
   },
   {
     "id": "al_7075_t6",
@@ -365,7 +375,8 @@
     ],
     "source_ref": "_raw_archive/matweb_density_modulus.csv & _raw_archive/openashby_material_database.csv",
     "electrical_conductivity_ms_m": 19.0,
-    "thermal_conductivity_w_mk": 130.0
+    "thermal_conductivity_w_mk": 130.0,
+    "poisson_ratio": 0.33
   },
   {
     "id": "al_6061_t6",
@@ -400,7 +411,8 @@
     ],
     "source_ref": "_raw_archive/material_atlas_sourced_data.csv & _raw_archive/matweb_density_modulus.csv",
     "electrical_conductivity_ms_m": 25.0,
-    "thermal_conductivity_w_mk": 167.0
+    "thermal_conductivity_w_mk": 167.0,
+    "poisson_ratio": 0.33
   },
   {
     "id": "al_2024_t3",
@@ -434,7 +446,8 @@
     ],
     "source_ref": "_raw_archive/matweb_density_modulus.csv & _raw_archive/openashby_material_database.csv",
     "electrical_conductivity_ms_m": 17.4,
-    "thermal_conductivity_w_mk": 121.0
+    "thermal_conductivity_w_mk": 121.0,
+    "poisson_ratio": 0.33
   },
   {
     "id": "al_li_2099",
@@ -468,7 +481,8 @@
     ],
     "source_ref": "_raw_archive/matweb_density_modulus.csv (Al 2099) & Alcoa 2099 Datasheet",
     "electrical_conductivity_ms_m": 15.5,
-    "thermal_conductivity_w_mk": 115.0
+    "thermal_conductivity_w_mk": 115.0,
+    "poisson_ratio": 0.33
   },
   {
     "id": "al_5052_h32",
@@ -502,7 +516,8 @@
     ],
     "source_ref": "ASM Aerospace Specification Metals / MatWeb AA 5052-H32",
     "electrical_conductivity_ms_m": 20.3,
-    "thermal_conductivity_w_mk": 138.0
+    "thermal_conductivity_w_mk": 138.0,
+    "poisson_ratio": 0.33
   },
   {
     "id": "ti_6al_4v",
@@ -536,7 +551,8 @@
     ],
     "source_ref": "_raw_archive/matweb_density_modulus.csv & _raw_archive/material_atlas_sourced_data.csv",
     "electrical_conductivity_ms_m": 0.58,
-    "thermal_conductivity_w_mk": 6.7
+    "thermal_conductivity_w_mk": 6.7,
+    "poisson_ratio": 0.34
   },
   {
     "id": "mg_az31b",
@@ -570,7 +586,8 @@
     ],
     "source_ref": "_raw_archive/material_atlas_sourced_data.csv (AZoM AZ31B)",
     "electrical_conductivity_ms_m": 10.9,
-    "thermal_conductivity_w_mk": 96.0
+    "thermal_conductivity_w_mk": 96.0,
+    "poisson_ratio": 0.35
   },
   {
     "id": "mg_zk60a",
@@ -603,7 +620,8 @@
     ],
     "source_ref": "ASM Aerospace Specification Metals / MatWeb ZK60A-T5",
     "electrical_conductivity_ms_m": 16.7,
-    "thermal_conductivity_w_mk": 117.0
+    "thermal_conductivity_w_mk": 117.0,
+    "poisson_ratio": 0.35
   },
   {
     "id": "ss_304",
@@ -637,7 +655,8 @@
     ],
     "source_ref": "_raw_archive/ansi_materials_data.csv, _raw_archive/openashby_material_database.csv & _raw_archive/matweb_density_modulus.csv",
     "electrical_conductivity_ms_m": 1.39,
-    "thermal_conductivity_w_mk": 16.2
+    "thermal_conductivity_w_mk": 16.2,
+    "poisson_ratio": 0.29
   },
   {
     "id": "ss_316l",
@@ -671,7 +690,8 @@
     ],
     "source_ref": "_raw_archive/material_atlas_sourced_data.csv & _raw_archive/openashby_material_database.csv",
     "electrical_conductivity_ms_m": 1.35,
-    "thermal_conductivity_w_mk": 16.3
+    "thermal_conductivity_w_mk": 16.3,
+    "poisson_ratio": 0.29
   },
   {
     "id": "peek_unfilled",
@@ -704,7 +724,8 @@
     ],
     "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Granta PEEK) / Victrex 450G",
     "electrical_conductivity_ms_m": 0.0,
-    "thermal_conductivity_w_mk": 0.25
+    "thermal_conductivity_w_mk": 0.25,
+    "poisson_ratio": 0.38
   },
   {
     "id": "peek_cf30",
@@ -737,7 +758,8 @@
     ],
     "source_ref": "Victrex 450CA30 Datasheet / MatWeb PEEK-CF30",
     "electrical_conductivity_ms_m": 0.001,
-    "thermal_conductivity_w_mk": 0.92
+    "thermal_conductivity_w_mk": 0.92,
+    "poisson_ratio": 0.34
   },
   {
     "id": "ultem_9085",
@@ -770,7 +792,8 @@
     ],
     "source_ref": "SABIC Ultem 9085 / Stratasys Aerospace MatWeb",
     "electrical_conductivity_ms_m": 0.0,
-    "thermal_conductivity_w_mk": 0.22
+    "thermal_conductivity_w_mk": 0.22,
+    "poisson_ratio": 0.36
   },
   {
     "id": "nylon_cf",
@@ -803,7 +826,8 @@
     ],
     "source_ref": "Stratasys FDM Nylon 12CF / Markforged Onyx Datasheet",
     "electrical_conductivity_ms_m": 0.0005,
-    "thermal_conductivity_w_mk": 0.55
+    "thermal_conductivity_w_mk": 0.55,
+    "poisson_ratio": 0.35
   },
   {
     "id": "pa12_gf",
@@ -836,7 +860,8 @@
     ],
     "source_ref": "EOS PA3200 GF / Evonik Vestamid PA12-GF30 Datasheet",
     "electrical_conductivity_ms_m": 0.0,
-    "thermal_conductivity_w_mk": 0.32
+    "thermal_conductivity_w_mk": 0.32,
+    "poisson_ratio": 0.36
   },
   {
     "id": "pa12_sls",
@@ -869,7 +894,8 @@
     ],
     "source_ref": "EOS PA2200 / HP 3D HR PA12 Datasheet",
     "electrical_conductivity_ms_m": 0.0,
-    "thermal_conductivity_w_mk": 0.24
+    "thermal_conductivity_w_mk": 0.24,
+    "poisson_ratio": 0.39
   },
   {
     "id": "pa6_unfilled",
@@ -902,7 +928,8 @@
     ],
     "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Ensinger PA6)",
     "electrical_conductivity_ms_m": 0.0,
-    "thermal_conductivity_w_mk": 0.25
+    "thermal_conductivity_w_mk": 0.25,
+    "poisson_ratio": 0.39
   },
   {
     "id": "polycarbonate",
@@ -936,7 +963,8 @@
     ],
     "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Granta PC) / SABIC Lexan",
     "electrical_conductivity_ms_m": 0.0,
-    "thermal_conductivity_w_mk": 0.2
+    "thermal_conductivity_w_mk": 0.2,
+    "poisson_ratio": 0.37
   },
   {
     "id": "delrin_pom",
@@ -969,7 +997,8 @@
     ],
     "source_ref": "_raw_archive/matweb_density_modulus.csv (DuPont Delrin 100 NC010)",
     "electrical_conductivity_ms_m": 0.0,
-    "thermal_conductivity_w_mk": 0.31
+    "thermal_conductivity_w_mk": 0.31,
+    "poisson_ratio": 0.35
   },
   {
     "id": "abs_industrial",
@@ -1002,7 +1031,8 @@
     ],
     "source_ref": "MatWeb / Ashby CES EduPack Engineering ABS",
     "electrical_conductivity_ms_m": 0.0,
-    "thermal_conductivity_w_mk": 0.17
+    "thermal_conductivity_w_mk": 0.17,
+    "poisson_ratio": 0.35
   },
   {
     "id": "asa_uv",
@@ -1035,7 +1065,8 @@
     ],
     "source_ref": "Stratasys ASA / INEOS Luran S MatWeb",
     "electrical_conductivity_ms_m": 0.0,
-    "thermal_conductivity_w_mk": 0.18
+    "thermal_conductivity_w_mk": 0.18,
+    "poisson_ratio": 0.35
   },
   {
     "id": "petg_fdm",
@@ -1068,7 +1099,8 @@
     ],
     "source_ref": "Eastman Eastar PETG / MatWeb Copolyester",
     "electrical_conductivity_ms_m": 0.0,
-    "thermal_conductivity_w_mk": 0.19
+    "thermal_conductivity_w_mk": 0.19,
+    "poisson_ratio": 0.38
   },
   {
     "id": "pla_plus",
@@ -1099,7 +1131,8 @@
     ],
     "source_ref": "NatureWorks Ingeo / eSUN PLA+ Technical Datasheet",
     "electrical_conductivity_ms_m": 0.0,
-    "thermal_conductivity_w_mk": 0.13
+    "thermal_conductivity_w_mk": 0.13,
+    "poisson_ratio": 0.36
   },
   {
     "id": "tpu_95a",
@@ -1132,7 +1165,8 @@
     ],
     "source_ref": "BASF Elastollan / MatWeb TPU 95A",
     "electrical_conductivity_ms_m": 0.0,
-    "thermal_conductivity_w_mk": 0.19
+    "thermal_conductivity_w_mk": 0.19,
+    "poisson_ratio": 0.45
   },
   {
     "id": "nomex_honeycomb",
@@ -1165,7 +1199,8 @@
     ],
     "source_ref": "Hexcel HexWeb HRH-10 Aerospace Honeycomb Datasheet",
     "electrical_conductivity_ms_m": 0.0,
-    "thermal_conductivity_w_mk": 0.06
+    "thermal_conductivity_w_mk": 0.06,
+    "poisson_ratio": 0.3
   },
   {
     "id": "rohacell_71",
@@ -1198,7 +1233,8 @@
     ],
     "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Evonik ROHACELL 71 IG-F)",
     "electrical_conductivity_ms_m": 0.0,
-    "thermal_conductivity_w_mk": 0.03
+    "thermal_conductivity_w_mk": 0.03,
+    "poisson_ratio": 0.32
   },
   {
     "id": "rohacell_110",
@@ -1231,7 +1267,8 @@
     ],
     "source_ref": "Evonik ROHACELL WF Aerospace Datasheet",
     "electrical_conductivity_ms_m": 0.0,
-    "thermal_conductivity_w_mk": 0.034
+    "thermal_conductivity_w_mk": 0.034,
+    "poisson_ratio": 0.32
   },
   {
     "id": "balsa_end_grain",
@@ -1265,7 +1302,8 @@
     ],
     "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Wood Database / Granta Balsa)",
     "electrical_conductivity_ms_m": 0.0,
-    "thermal_conductivity_w_mk": 0.055
+    "thermal_conductivity_w_mk": 0.055,
+    "poisson_ratio": 0.29
   },
   {
     "id": "divinycell_h100",
@@ -1298,7 +1336,8 @@
     ],
     "source_ref": "_raw_archive/material_atlas_sourced_data.csv (DIAB Divinycell H100)",
     "electrical_conductivity_ms_m": 0.0,
-    "thermal_conductivity_w_mk": 0.038
+    "thermal_conductivity_w_mk": 0.038,
+    "poisson_ratio": 0.32
   },
   {
     "id": "al_5052_honeycomb",
@@ -1331,7 +1370,8 @@
     ],
     "source_ref": "Hexcel HexWeb CR-III Aluminum Honeycomb Datasheet",
     "electrical_conductivity_ms_m": 1.5,
-    "thermal_conductivity_w_mk": 4.2
+    "thermal_conductivity_w_mk": 4.2,
+    "poisson_ratio": 0.33
   },
   {
     "id": "cu_c11000_etp",
@@ -1366,7 +1406,8 @@
       "ESC busbars",
       "High-flux thermal spreaders"
     ],
-    "source_ref": "MatWeb Copper C11000 (ETP) / ASM Metals Handbook Vol. 2"
+    "source_ref": "MatWeb Copper C11000 (ETP) / ASM Metals Handbook Vol. 2",
+    "poisson_ratio": 0.34
   },
   {
     "id": "cu_c10100_ofhc",
@@ -1400,7 +1441,8 @@
       "RF waveguide & microwave feeds",
       "Cryogenic/aerospace cold plates"
     ],
-    "source_ref": "MatWeb UNS C10100 (OFHC 101% IACS) / ASM Copper Datasheet"
+    "source_ref": "MatWeb UNS C10100 (OFHC 101% IACS) / ASM Copper Datasheet",
+    "poisson_ratio": 0.34
   },
   {
     "id": "al_1350_h19",
@@ -1434,7 +1476,8 @@
       "100W+ ESC/avionics extruded heatsinks",
       "Weight-critical long-run power cables"
     ],
-    "source_ref": "MatWeb AA 1350-H19 (61% IACS EC Grade) / ASM Handbook"
+    "source_ref": "MatWeb AA 1350-H19 (61% IACS EC Grade) / ASM Handbook",
+    "poisson_ratio": 0.33
   },
   {
     "id": "brass_c26000",
@@ -1468,7 +1511,8 @@
       "Heat-set threaded inserts",
       "Machined RF/coax connector shells"
     ],
-    "source_ref": "MatWeb UNS C26000 Cartridge Brass / Copper Development Association"
+    "source_ref": "MatWeb UNS C26000 Cartridge Brass / Copper Development Association",
+    "poisson_ratio": 0.34
   },
   {
     "id": "ptfe_teflon",
@@ -1502,7 +1546,8 @@
       "Low-loss RF coax dielectrics",
       "Chemical/fuel seals"
     ],
-    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Granta PTFE) / Chemours Teflon"
+    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Granta PTFE) / Chemours Teflon",
+    "poisson_ratio": 0.46
   },
   {
     "id": "silicone_vmq",
@@ -1535,7 +1580,8 @@
       "High-temp wire insulation (-60 to +200 °C)",
       "Flight-controller vibration grommets"
     ],
-    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Dow SILASTIC / Granta Silicone)"
+    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Dow SILASTIC / Granta Silicone)",
+    "poisson_ratio": 0.47
   },
   {
     "id": "xlpe_insulation",
@@ -1568,7 +1614,8 @@
       "Automotive/EV charging insulation",
       "Low-cost moisture-proof wire sheathing"
     ],
-    "source_ref": "MatWeb Cross-Linked Polyethylene (XLPE UL-3173) / Ashby Polymer Handbook"
+    "source_ref": "MatWeb Cross-Linked Polyethylene (XLPE UL-3173) / Ashby Polymer Handbook",
+    "poisson_ratio": 0.42
   },
   {
     "id": "alumina_96",
@@ -1602,6 +1649,42 @@
       "High-voltage feedthrough insulators",
       "Extreme-temp exhaust spacers"
     ],
-    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Microcertec Al2O3 / CoorsTek AD-96)"
+    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Microcertec Al2O3 / CoorsTek AD-96)",
+    "poisson_ratio": 0.22
+  },
+  {
+    "id": "pvc_sch40_rigid",
+    "name": "PVC Schedule 40 (Rigid uPVC Pipe Grade)",
+    "category": "Polymers",
+    "density_g_cm3": 1.4,
+    "youngs_modulus_gpa": 3.0,
+    "yield_strength_mpa": 50.0,
+    "elongation_at_break_pct": 30.0,
+    "fracture_toughness_mpa_m05": 2.8,
+    "max_service_temp_c": 60,
+    "melting_or_tg_c": 82,
+    "is_electrically_conductive": false,
+    "poisson_ratio": 0.38,
+    "electrical_conductivity_ms_m": 0.0,
+    "thermal_conductivity_w_mk": 0.19,
+    "cost_per_kg_inr": 160,
+    "processes": [
+      "Pipe Extrusion",
+      "Injection Molding",
+      "Solvent Welding",
+      "CNC Turning"
+    ],
+    "machinability_rating": 4.4,
+    "known_pitfalls": [
+      "Strictly limited to cold/ambient water service (<= 60 °C); hydrostatic pressure rating drops >50% above 45 °C due to thermoplastic creep.",
+      "Shatters into sharp fragments under pneumatic/compressed-gas pressure — NEVER use for compressed air lines (water/liquid hydrostatic service only).",
+      "Degrades and turns brittle under prolonged outdoor UV exposure unless pigmented/coated or upgraded to CPVC/HDPE."
+    ],
+    "uav_use_cases": [
+      "Pressurized cold-water supply pipes (Schedule 40)",
+      "Chemical-resistant fluid manifolds",
+      "Low-cost rigid electrical conduit"
+    ],
+    "source_ref": "_raw_archive/material_atlas_sourced_data.csv (Granta Rigid PVC) / ASTM D1785 Sch 40"
   }
 ]

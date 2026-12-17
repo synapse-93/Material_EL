@@ -5,6 +5,7 @@ import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import {
   ASHBY_PRESET_IDS,
+  BUILTIN_GEOMETRY_IDS,
   buildCustomRequest,
   buildPresetRequest,
   normalizeWeights,
@@ -12,6 +13,7 @@ import {
   PROFILE_IDS,
   validatePredictionRequest,
   type AshbyFormula,
+  type BuiltInGeometryId,
   type HardConstraints,
   type PredictionRequest,
   type ProfileId,
@@ -56,7 +58,7 @@ async function generateGeminiJson(params: {
   const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
 
   const invoke = async (model: string) => {
-    const timeoutMs = 2500;
+    const timeoutMs = 15000;
     const timeoutPromise = new Promise<never>((_, reject) => {
       setTimeout(
         () => reject(new Error(`Gemini timeout after ${timeoutMs}ms`)),
@@ -113,6 +115,7 @@ const ParseMissionInputSchema = z.object({
 const GeminiFlatMissionSchema = z.object({
   profile_id: z.enum(PROFILE_IDS),
   objective_label: z.string().min(2).max(120),
+  suggested_geometry: z.enum(BUILTIN_GEOMETRY_IDS).nullable(),
   ashby_preset_id: z.enum(ASHBY_PRESET_IDS).nullable(),
   custom_numerator: z.enum(NUMERIC_PROPERTY_KEYS).nullable(),
   custom_numerator_exp: z.number().min(-3).max(3).nullable(),
@@ -145,6 +148,7 @@ const GEMINI_PARSE_MISSION_JSON_SCHEMA = {
   required: [
     "profile_id",
     "objective_label",
+    "suggested_geometry",
     "ashby_preset_id",
     "custom_numerator",
     "custom_numerator_exp",
@@ -173,6 +177,10 @@ const GEMINI_PARSE_MISSION_JSON_SCHEMA = {
   properties: {
     profile_id: { type: "string", enum: [...PROFILE_IDS] },
     objective_label: { type: "string" },
+    suggested_geometry: {
+      type: ["string", "null"],
+      enum: [...BUILTIN_GEOMETRY_IDS, null],
+    },
     ashby_preset_id: {
       type: ["string", "null"],
       enum: [...ASHBY_PRESET_IDS, null],
@@ -374,13 +382,20 @@ function deterministicParseMission(
   let profileId: ProfileId = input.current_profile_id ?? "rotor_arm";
   let objectiveLabel: string | undefined;
   let customFormula: AshbyFormula | undefined;
+  let suggestedGeometry: BuiltInGeometryId | undefined;
 
+  const isPipeQuery =
+    /\b(water pipe|pressurized pipe|pipe|plumbing|fluid tube|conduit|hydraulic line|hoop stress|pressure tube)\b/.test(
+      text
+    );
+  const isIBeamQuery = /\b(i-beam|i beam|girder|structural beam)\b/.test(text);
   const isInsulationQuery =
     /\b(jacket|insulat|sheath|dielectric|wire coating|cable cover|sleeving)\b/.test(
       text
     );
   const isConductorQuery =
     !isInsulationQuery &&
+    !isPipeQuery &&
     /\b(wire|cable|conductor|charging|busbar|power lead|current|amp|watt|\d+\s*w\b|usb-c|pd cable|harness)\b/.test(
       text
     );
@@ -389,11 +404,11 @@ function deterministicParseMission(
       text
     );
   const isGenericCustom =
-    /\b(bracket|heat ?shield|manifold|enclosure|exhaust|turbine|gear|shaft|housing|thermal plate|strut|custom|pressure vessel|spring|fixture|jig)\b/.test(
+    /\b(bracket|heat ?shield|manifold|enclosure|exhaust|turbine|gear|shaft|housing|thermal plate|strut|custom|pressure vessel|spring|fixture|jig|coupon|tensile)\b/.test(
       text
     );
 
-  if (isConductorQuery || isInsulationQuery || isHeatsinkQuery) {
+  if (isConductorQuery || isInsulationQuery || isHeatsinkQuery || isPipeQuery || isIBeamQuery) {
     profileId = "custom";
   } else if (
     /\b(electronics bay|avionics bay|gps|gnss|radio|telemetry|radome|receiver|flight controller)\b/.test(
@@ -401,16 +416,22 @@ function deterministicParseMission(
     )
   ) {
     profileId = "electronics_bay";
+    suggestedGeometry = "motor_mount";
   } else if (/\b(motor mount|firewall|stator mount)\b/.test(text)) {
     profileId = "motor_mount";
+    suggestedGeometry = "motor_mount";
   } else if (/\b(landing skid|landing gear|undercarriage|belly land)\b/.test(text)) {
     profileId = "landing_skid";
+    suggestedGeometry = "landing_skid";
   } else if (/\b(fuselage|center chassis|airframe hull)\b/.test(text)) {
     profileId = "fuselage_frame";
+    suggestedGeometry = "rotor_arm";
   } else if (/\b(rotor arm|boom|wing spar)\b/.test(text)) {
     profileId = "rotor_arm";
-  } else if (isGenericCustom || input.current_profile_id === "custom" || domainWarning) {
+    suggestedGeometry = "rotor_arm";
+  } else if (isGenericCustom || input.current_profile_id === "custom" || domainWarning || brief.length > 0) {
     profileId = "custom";
+    suggestedGeometry = "astm_dogbone";
   }
 
   const baseRequest: PredictionRequest =
@@ -423,7 +444,37 @@ function deterministicParseMission(
   const notes: string[] = [];
 
   if (profileId === "custom") {
-    if (isConductorQuery) {
+    if (isPipeQuery) {
+      suggestedGeometry = "pressurized_pipe";
+      customFormula = {
+        numerator: "yield_strength_mpa",
+        numerator_exp: 1,
+        denominator: "density_g_cm3",
+        denominator_exp: 1,
+        label: "Specific Hoop Strength (σ_y / ρ)",
+      };
+      objectiveLabel = brief ? brief.slice(0, 64) : "Pressurized Water / Fluid Pipe";
+      constraints.min_yield_strength_mpa = 40;
+      constraints.min_ductility_pct = 5;
+      weights.ashby = 0.35;
+      weights.cost = 0.4;
+      weights.thermal = 0.1;
+      weights.machinability = 0.15;
+      notes.push("selected pressurized_pipe geometry with hoop-strength objective (σ_y / ρ) and ductile wall safety");
+    } else if (isIBeamQuery) {
+      suggestedGeometry = "i_beam";
+      customFormula = {
+        numerator: "youngs_modulus_gpa",
+        numerator_exp: 0.5,
+        denominator: "density_g_cm3",
+        denominator_exp: 1,
+        label: "Beam Stiffness-to-Weight (E^0.5 / ρ)",
+      };
+      objectiveLabel = brief ? brief.slice(0, 64) : "Structural I-Beam Girder";
+      constraints.min_yield_strength_mpa = 150;
+      notes.push("selected i_beam structural geometry with beam stiffness index");
+    } else if (isConductorQuery) {
+      suggestedGeometry = "electrical_conductor";
       const weightCritical = /\b(lightweight|drone|uav|airborne|low mass|weight)\b/.test(
         text
       );
@@ -623,6 +674,7 @@ function deterministicParseMission(
   const finalRequest: PredictionRequest = {
     profile_id: profileId,
     objective_label: objectiveLabel ?? baseRequest.objective_label,
+    suggested_geometry: suggestedGeometry ?? (profileId === "custom" ? "astm_dogbone" : undefined),
     ashby_formula: customFormula ?? baseRequest.ashby_formula,
     hard_constraints: constraints,
     weights: normalizeWeights(weights),
@@ -798,11 +850,13 @@ app.post("/api/parse-mission", async (req, res) => {
       `Allowed numeric properties: ${NUMERIC_PROPERTY_KEYS.join(", ")}.`,
       `Allowed ashby_preset_id values: ${ASHBY_PRESET_IDS.join(", ")}.`,
       "DOMAIN-SPECIFIC RULES:",
-      "1. Electrical wire / charging cable / high-wattage power conductor / busbar (e.g. 'wire for 230W charging cable'): set profile_id='custom', ashby_preset_id='electrical_conductor' (or 'specific_conductivity' if airborne/lightweight is emphasized), min_electrical_conductivity_ms_m=10 (so CFRP at 0.03 MS/m and polymers at 0 MS/m are disqualified!), min_service_temp_c=90, weight_ashby=0.60, weight_cost=0.20, weight_thermal=0.10, weight_machinability=0.10.",
-      "2. Cable jacket / wire insulation / dielectric sheath: set profile_id='custom', require_non_conductive=true, min_ductility_pct=40, min_service_temp_c=90, ashby_preset_id='thermal_lightweight'.",
-      "3. Heatsink / thermal dissipation / cold plate / ESC cooling: set profile_id='custom', ashby_preset_id='thermal_dissipation' (k / rho), min_thermal_conductivity_w_mk=80, min_service_temp_c=100, weight_ashby=0.55.",
-      "4. Out-of-scope guardrail: If the query requires properties NOT in this catalog (e.g. optical lenses/refractive index, magnetic/ferromagnetic permeability, strong acid/corrosive chemical tanks, acoustic absorption, biomedical implants, nuclear shielding), populate domain_warning with a crisp 1-2 sentence explanation; otherwise set domain_warning=null.",
-      "5. Set optional numeric constraints to null when not implied; ensure the 5 weights are non-negative and sum to 1.0.",
+      `Set suggested_geometry to one of: ${BUILTIN_GEOMETRY_IDS.join(", ")} (use 'pressurized_pipe' for water/fluid pipes, 'electrical_conductor' for wires/cables, 'i_beam' for girders, 'rotor_arm'/'motor_mount'/'landing_skid' for matching UAV parts, and 'astm_dogbone' as the clean fallback for generic property queries with no specific geometry).`,
+      "1. Electrical wire / charging cable / high-wattage power conductor / busbar (e.g. 'wire for 230W charging cable'): set profile_id='custom', suggested_geometry='electrical_conductor', ashby_preset_id='specific_conductivity' (or 'electrical_conductor'), min_electrical_conductivity_ms_m=10 (so CFRP at 0.03 MS/m and polymers at 0 MS/m are disqualified!), min_service_temp_c=90, weight_ashby=0.60, weight_cost=0.20, weight_thermal=0.10, weight_machinability=0.10.",
+      "2. Water pipe / pressurized tube: set profile_id='custom', suggested_geometry='pressurized_pipe', ashby_preset_id='specific_strength', min_yield_strength_mpa=40, min_ductility_pct=5, weight_cost=0.40, weight_ashby=0.35.",
+      "3. Cable jacket / wire insulation / dielectric sheath: set profile_id='custom', suggested_geometry='astm_dogbone', require_non_conductive=true, min_ductility_pct=40, min_service_temp_c=90, ashby_preset_id='thermal_lightweight'.",
+      "4. Heatsink / thermal dissipation / cold plate / ESC cooling: set profile_id='custom', suggested_geometry='motor_mount', ashby_preset_id='thermal_dissipation' (k / rho), min_thermal_conductivity_w_mk=80, min_service_temp_c=100, weight_ashby=0.55.",
+      "5. Out-of-scope guardrail: If the query requires properties NOT in this catalog (e.g. optical lenses/refractive index, magnetic/ferromagnetic permeability, strong acid/corrosive chemical tanks, acoustic absorption, biomedical implants, nuclear shielding), populate domain_warning with a crisp 1-2 sentence explanation; otherwise set domain_warning=null.",
+      "6. Set optional numeric constraints to null when not implied; ensure the 5 weights are non-negative and sum to 1.0.",
     ].join("\n");
 
     const { text: rawText, modelUsed } = await generateGeminiJson({
@@ -812,7 +866,18 @@ app.post("/api/parse-mission", async (req, res) => {
       temperature: 0.1,
     });
 
-    const flat = GeminiFlatMissionSchema.parse(JSON.parse(rawText));
+    const rawParsed = JSON.parse(rawText) as Record<string, unknown>;
+    for (const posKey of [
+      "max_cost_inr_per_kg",
+      "max_density_g_cm3",
+      "min_machinability_1_to_5",
+      "custom_numerator_exp",
+    ]) {
+      if (typeof rawParsed[posKey] === "number" && rawParsed[posKey] <= 0) {
+        rawParsed[posKey] = null;
+      }
+    }
+    const flat = GeminiFlatMissionSchema.parse(rawParsed);
 
     let ashbyFormula: AshbyFormula;
     if (flat.ashby_preset_id) {
@@ -864,6 +929,11 @@ app.post("/api/parse-mission", async (req, res) => {
     const candidateReq = {
       profile_id: flat.profile_id,
       objective_label: flat.objective_label,
+      ...(flat.suggested_geometry
+        ? { suggested_geometry: flat.suggested_geometry }
+        : flat.profile_id === "custom"
+          ? { suggested_geometry: "astm_dogbone" as const }
+          : {}),
       ashby_formula: ashbyFormula,
       hard_constraints: hardConstraints,
       weights: normalizeWeights({

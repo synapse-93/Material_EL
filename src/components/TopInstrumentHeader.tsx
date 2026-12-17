@@ -1,11 +1,11 @@
-import { Download, Printer } from "lucide-react";
+import { useRef } from "react";
+import { Download, Printer, Upload } from "lucide-react";
 
 export type VivaPresetId =
-  | "rotor_snap"
-  | "thermal_fail"
-  | "drop_impact"
-  | "rf_gate"
-  | "cable_230w";
+  | "rotor_arm_demo"
+  | "thermal_mount_demo"
+  | "water_pipe_demo"
+  | "cable_230w_demo";
 
 export interface VivaPresetItem {
   id: VivaPresetId;
@@ -16,66 +16,63 @@ export interface VivaPresetItem {
 
 export const VIVA_DEMO_PRESETS: VivaPresetItem[] = [
   {
-    id: "rotor_snap",
+    id: "rotor_arm_demo",
     code: "01",
-    label: "Rotor Snap",
-    hint: "CFRP T700S vs ABS @ 135 N, 25 °C",
+    label: "Rotor Arm",
+    hint: "Hollow CFRP T700S vs ABS cantilever boom @ 135 N",
   },
   {
-    id: "thermal_fail",
+    id: "thermal_mount_demo",
     code: "02",
-    label: "Thermal Fail",
-    hint: "Ti-6Al-4V vs CFRP @ 70 N, 185 °C",
+    label: "Thermal Mount",
+    hint: "4-bolt firewall mount: Ti-6Al-4V vs CFRP @ 185 °C",
   },
   {
-    id: "drop_impact",
+    id: "water_pipe_demo",
     code: "03",
-    label: "Drop Impact",
-    hint: "Kevlar 49 vs Al 7075 @ 160 N, 25 °C",
+    label: "Water Pipe",
+    hint: "Pressurized pipe: Al 6061-T6 vs Rigid PVC (hoop expansion)",
   },
   {
-    id: "rf_gate",
+    id: "cable_230w_demo",
     code: "04",
-    label: "RF Shield Gate",
-    hint: "G10/FR-4 vs CFRP · Non-Conductive Gate",
-  },
-  {
-    id: "cable_230w",
-    code: "05",
     label: "230W Cable",
-    hint: "Copper C11000 vs Al 1350 · Joule Loss",
+    hint: "Copper C11000 vs Al 1350-H19 · Joule loss & CFRP gate",
   },
 ];
 
 interface TopInstrumentHeaderProps {
   activePresetId: VivaPresetId | null;
   onSelectPreset: (presetId: VivaPresetId) => void;
+  onUploadFile: (file: File) => void;
   onExportStl: () => void;
   onPrintDossier: () => void;
+  isSolvingFea: boolean;
 }
 
 export function TopInstrumentHeader({
   activePresetId,
   onSelectPreset,
+  onUploadFile,
   onExportStl,
   onPrintDossier,
+  isSolvingFea,
 }: TopInstrumentHeaderProps) {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
   return (
     <header className="no-print sticky top-0 z-30 flex min-h-[52px] flex-wrap items-center justify-between gap-2 border-b border-[#D4D3CC] bg-[#F2F1EC]/95 px-4 py-1.5 backdrop-blur-sm">
       {/* Brand Mark */}
       <div className="flex shrink-0 items-center gap-2.5">
         <span className="h-2.5 w-2.5 rounded-full bg-[#FF4D00] shadow-[0_0_0_2px_rgba(255,77,0,0.18)]" />
         <span className="font-display text-[14px] font-bold tracking-[0.04em] text-[#111214] uppercase">
-          AEROMAT <span className="text-[#57585C]">//</span> STRUCTURAL LAB
-        </span>
-        <span className="font-mono-num hidden rounded-[2px] border border-[#D4D3CC] bg-[#E9E8E2] px-1.5 py-0.5 text-[9.5px] font-semibold text-[#57585C] sm:inline">
-          REV 4.2
+          AEROMAT <span className="text-[#57585C]">//</span> FEA MATERIALS LAB
         </span>
       </div>
 
-      {/* 5 One-Click Viva Demo Preset Hardware Pills */}
+      {/* 4 One-Click Demo Presets */}
       <nav
-        aria-label="Viva Demo Presets"
+        aria-label="Engineering Demo Presets"
         className="flex items-center gap-1 overflow-x-auto py-0.5"
       >
         {VIVA_DEMO_PRESETS.map((preset) => {
@@ -105,11 +102,39 @@ export function TopInstrumentHeader({
         })}
       </nav>
 
-      {/* Telemetry Status Pill + Export / Print Triggers */}
+      {/* Primary Upload .STL/.OBJ + Engine Status + Export/Print */}
       <div className="flex shrink-0 items-center gap-1.5">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".stl,.obj"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) {
+              onUploadFile(file);
+              e.target.value = "";
+            }
+          }}
+        />
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          className="font-mono-num inline-flex items-center gap-1.5 rounded-[3px] bg-[#FF4D00] px-2.5 py-1 text-[11px] font-bold tracking-[0.03em] text-white transition duration-150 hover:bg-[#E04400] active:scale-[0.97]"
+        >
+          <Upload className="h-3.5 w-3.5" />
+          Upload .STL / .OBJ
+        </button>
+
         <span className="font-mono-num hidden items-center gap-1.5 rounded-[3px] bg-[#111214] px-2.5 py-1 text-[10px] font-semibold tracking-[0.04em] text-[#F2F1EC] uppercase 2xl:inline-flex">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
-          ENGINE: PHYSICS-FEA HYBRID · READY
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${
+              isSolvingFea ? "animate-pulse bg-[#F59E0B]" : "bg-[#10B981]"
+            }`}
+          />
+          {isSolvingFea
+            ? "ENGINE: HEX8 SOLVING..."
+            : "ENGINE: PHYSICS-FEA · READY"}
         </span>
 
         <button
@@ -127,7 +152,7 @@ export function TopInstrumentHeader({
           className="font-mono-num inline-flex items-center gap-1.5 rounded-[3px] bg-[#111214] px-2.5 py-1 text-[11px] font-semibold text-[#F2F1EC] transition duration-150 hover:bg-[#27282C] active:scale-[0.97]"
         >
           <Printer className="h-3.5 w-3.5" />
-          Print Dossier
+          Print Lab Report
         </button>
       </div>
     </header>

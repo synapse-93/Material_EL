@@ -92,6 +92,18 @@ export type AshbyPresetId = (typeof ASHBY_PRESET_IDS)[number];
 
 // ==================== MATERIAL RECORD SCHEMA ====================
 
+export const BUILTIN_GEOMETRY_IDS = [
+  "rotor_arm",
+  "pressurized_pipe",
+  "motor_mount",
+  "landing_skid",
+  "i_beam",
+  "astm_dogbone",
+  "electrical_conductor",
+] as const;
+
+export type BuiltInGeometryId = (typeof BUILTIN_GEOMETRY_IDS)[number];
+
 export const MaterialRecordSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -104,6 +116,7 @@ export const MaterialRecordSchema = z.object({
   max_service_temp_c: z.number().positive(),
   melting_or_tg_c: z.number().positive(),
   is_electrically_conductive: z.boolean(),
+  poisson_ratio: z.number().min(0.05).max(0.49).default(0.33),
   electrical_conductivity_ms_m: z.number().min(0),
   thermal_conductivity_w_mk: z.number().positive(),
   cost_inr_per_kg: z.number().positive(),
@@ -267,6 +280,7 @@ export function normalizeWeights(
 export const PredictionRequestSchema = z.object({
   profile_id: z.enum(PROFILE_IDS),
   objective_label: z.string().min(1).max(140).optional(),
+  suggested_geometry: z.enum(BUILTIN_GEOMETRY_IDS).optional(),
   ashby_formula: AshbyFormulaSchema,
   hard_constraints: HardConstraintsSchema,
   weights: RawWeightsSchema,

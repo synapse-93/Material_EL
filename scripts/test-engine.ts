@@ -4,8 +4,11 @@ import {
   buildCustomRequest,
   buildPresetRequest,
   parseMaterialCatalog,
+  profileToFeaGeometry,
   runClosedFormFea,
   runMaterialPrediction,
+  scaleHex8Solution,
+  solveHex8VoxelFea,
   type MaterialRecord,
 } from "../src/engine";
 
@@ -520,4 +523,158 @@ console.log(
   `  CFRP T700S:    R=${feaCfrpWire.electrical.resistance_ohm.toFixed(2)}Ω, P_loss=${feaCfrpWire.electrical.joule_loss_w.toFixed(1)}W/m -> ${feaCfrpWire.failure_mode}`
 );
 
-console.log("\nALL 14 ENGINE, FEA MECHANICS & EDGE-CASE TESTS PASSED.");
+// ------------------------------------------------------------------
+// TEST 15: 3D Hex8 Voxel FEA Cantilever Beam Benchmark vs Euler-Bernoulli
+// ------------------------------------------------------------------
+function makeBoxTriangles(
+  x0: number,
+  x1: number,
+  y0: number,
+  y1: number,
+  z0: number,
+  z1: number
+): number[] {
+  const v = [
+    [x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0],
+    [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1],
+  ];
+  const faces = [
+    [0, 2, 1], [0, 3, 2], // -Z
+    [4, 5, 6], [4, 6, 7], // +Z
+    [0, 1, 5], [0, 5, 4], // -Y
+    [2, 3, 7], [2, 7, 6], // +Y
+    [0, 4, 7], [0, 7, 3], // -X
+    [1, 2, 6], [1, 6, 5], // +X
+  ];
+  const out: number[] = [];
+  for (const [a, b, c] of faces) {
+    out.push(...v[a], ...v[b], ...v[c]);
+  }
+  return out;
+}
+
+const benchL = 160;
+const benchB = 26;
+const benchH = 26;
+const benchF = 500;
+const al6061 = catalog.find((m) => m.id === "al_6061_t6")!;
+const boxTris = new Float32Array(
+  makeBoxTriangles(
+    -benchL / 2,
+    benchL / 2,
+    -benchH / 2,
+    benchH / 2,
+    -benchB / 2,
+    benchB / 2
+  )
+);
+
+const hexSol = solveHex8VoxelFea({
+  triangles: boxTris,
+  surfacePositions: boxTris,
+  resolution: 24,
+  youngsModulusMpa: al6061.youngs_modulus_gpa * 1000,
+  poissonRatio: al6061.poisson_ratio,
+  refLoadN: benchF,
+  boundaryConditions: {
+    supportPreset: "min_x",
+    loadDirection: "-Y",
+    fixedPoint: null,
+    loadPoint: null,
+  },
+  meshVolumeCm3: (benchL * benchB * benchH) / 1000,
+});
+
+const benchI = (benchB * benchH ** 3) / 12;
+const analDispMm =
+  (benchF * benchL ** 3) / (3 * (al6061.youngs_modulus_gpa * 1000) * benchI);
+const analStressMpa = (benchF * benchL * (benchH / 2)) / benchI;
+const dispRatio = hexSol.maxDispRefMm / analDispMm;
+const stressRatio = hexSol.maxVonMisesRefMpa / analStressMpa;
+
+assert.ok(hexSol.elementCount >= 200, "Benchmark mesh must have >= 200 Hex8 elements");
+assert.ok(Number.isFinite(hexSol.maxDispRefMm) && hexSol.maxDispRefMm > 0);
+assert.ok(Number.isFinite(hexSol.maxVonMisesRefMpa) && hexSol.maxVonMisesRefMpa > 0);
+assert.ok(
+  dispRatio > 0.55 && dispRatio < 1.35,
+  `Hex8 tip deflection ratio out of physically valid range: ${dispRatio.toFixed(3)}`
+);
+assert.ok(
+  stressRatio > 0.55 && stressRatio < 1.5,
+  `Hex8 Von Mises stress ratio out of physically valid range: ${stressRatio.toFixed(3)}`
+);
+
+const scaledEval = scaleHex8Solution(hexSol, al6061, benchF, 25);
+assert.equal(scaledEval.failureMode, "SAFE");
+assert.ok(scaledEval.fos > 1.0);
+
+console.log("\n=== TEST 15: 3D HEX8 VOXEL FEA CANTILEVER BENCHMARK (Al 6061-T6) ===");
+console.log(
+  `  Elements: ${hexSol.elementCount} (${hexSol.nodeCount} nodes) | Solve Time: ${hexSol.solveTimeMs} ms | PCG iters: ${hexSol.iterations} (res=${hexSol.residual.toExponential(2)})`
+);
+console.log(
+  `  Tip Deflection: Analytical=${analDispMm.toFixed(3)} mm vs Hex8 FEA=${hexSol.maxDispRefMm.toFixed(3)} mm (ratio=${dispRatio.toFixed(2)})`
+);
+console.log(
+  `  Peak Stress:    Analytical=${analStressMpa.toFixed(2)} MPa vs Hex8 Von Mises=${hexSol.maxVonMisesRefMpa.toFixed(2)} MPa (ratio=${stressRatio.toFixed(2)})`
+);
+
+// ------------------------------------------------------------------
+// TEST 16: Disconnected Floating STL Debris Cleanup (No Singular PCG)
+// ------------------------------------------------------------------
+const strayIsland = makeBoxTriangles(260, 290, 40, 70, 0, 30);
+const dirtyTris = new Float32Array(boxTris.length + strayIsland.length);
+dirtyTris.set(boxTris, 0);
+dirtyTris.set(strayIsland, boxTris.length);
+
+const dirtySol = solveHex8VoxelFea({
+  triangles: dirtyTris,
+  surfacePositions: dirtyTris,
+  resolution: 18,
+  youngsModulusMpa: 70000,
+  poissonRatio: 0.33,
+  refLoadN: 200,
+  boundaryConditions: {
+    supportPreset: "min_x",
+    loadDirection: "-Y",
+    fixedPoint: null,
+    loadPoint: null,
+  },
+});
+assert.ok(
+  dirtySol.droppedDisconnectedVoxels > 0,
+  "Disconnected floating STL debris must be removed by largest-component filter"
+);
+assert.ok(Number.isFinite(dirtySol.maxDispRefMm) && dirtySol.maxDispRefMm > 0);
+console.log("\n=== TEST 16: DISCONNECTED STL DEBRIS CLEANUP ===");
+console.log(
+  `  Dropped ${dirtySol.droppedDisconnectedVoxels} floating voxels | Kept ${dirtySol.elementCount} connected elements | Converged=${dirtySol.converged} in ${dirtySol.solveTimeMs} ms`
+);
+
+// ------------------------------------------------------------------
+// TEST 17: Pressurized Water Pipe Geometry & Rigid PVC Verification
+// ------------------------------------------------------------------
+const pvcMat = catalog.find((m) => m.id === "pvc_sch40_rigid");
+assert.ok(pvcMat, "PVC Schedule 40 (Rigid) must be in verified catalog");
+assert.equal(
+  profileToFeaGeometry("custom", "yield_strength_mpa", "pressurized_pipe"),
+  "pressurized_pipe"
+);
+assert.equal(
+  profileToFeaGeometry("custom", "yield_strength_mpa"),
+  "astm_dogbone"
+);
+const pipeFea = runClosedFormFea({
+  material: pvcMat,
+  geometry_mode: "pressurized_pipe",
+  applied_load_n: 500,
+  operating_temp_c: 40,
+  wall_thickness_mm: 3.5,
+});
+assert.ok(Number.isFinite(pipeFea.max_stress_mpa) && pipeFea.max_stress_mpa > 0);
+console.log("\n=== TEST 17: PRESSURIZED PIPE & ASTM FALLBACK ===");
+console.log(
+  `  PVC Schedule 40 Pipe @ 50 bar: σ_v=${pipeFea.max_stress_mpa.toFixed(1)} MPa, FoS=${pipeFea.fos.toFixed(2)}, Mode=${pipeFea.failure_mode}`
+);
+
+console.log("\nALL 17 ENGINE, HEX8 VOXEL FEA & EDGE-CASE TESTS PASSED.");

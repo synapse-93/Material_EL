@@ -3,16 +3,27 @@ import materialsJson from "./data/materials.json";
 import {
   buildCustomRequest,
   buildPresetRequest,
+  createBuiltInMeshAsset,
+  exportGeometryToStlFile,
+  hex8FeaClient,
   parseMaterialCatalog,
+  parseUploadedMeshFile,
   profileToFeaGeometry,
+  rescaleAssetLength,
   runClosedFormFea,
   runMaterialPrediction,
+  scaleHex8Solution,
   type AshbyFormula,
+  type BuiltInGeometryId,
   type HardConstraints,
+  type Hex8BaseSolution,
+  type Hex8BoundaryConditions,
+  type LoadedMeshAsset,
   type MaterialRecord,
   type PredictionRequest,
   type PriorityWeights,
   type ProfileId,
+  type VoxelResolution,
 } from "./engine";
 import {
   explainTradeoffs,
@@ -38,16 +49,25 @@ function findMaterialOrFallback(id: string): MaterialRecord {
   return CATALOG.find((m) => m.id === id) ?? CATALOG[0];
 }
 
+function defaultBcForAsset(asset: LoadedMeshAsset): Hex8BoundaryConditions {
+  return {
+    supportPreset: asset.defaultSupportPreset,
+    loadDirection: asset.defaultLoadDirection,
+    fixedPoint: null,
+    loadPoint: null,
+  };
+}
+
 export default function App() {
   const [mode, setMode] = useState<WorkbenchMode>("simple");
   const [activePreset, setActivePreset] = useState<VivaPresetId | null>(
-    "rotor_snap"
+    "rotor_arm_demo"
   );
   const [request, setRequest] = useState<PredictionRequest>(() =>
     buildPresetRequest("rotor_arm")
   );
   const [queryText, setQueryText] = useState(
-    "1.6m hexacopter rotor boom, 135N tip thrust, low deflection, max FoS"
+    "1.6m hexacopter rotor boom, high stiffness-to-weight, low tip deflection"
   );
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [parseNote, setParseNote] = useState<{
@@ -59,14 +79,36 @@ export default function App() {
   } | null>(null);
   const [domainWarning, setDomainWarning] = useState<string | null>(null);
 
-  // Dual-Bay 3D FEA Test Bench state (default: Preset 01 Rotor Snap)
+  // Active 3D Mesh Asset (Built-In Procedural OR Uploaded .STL/.OBJ)
+  const [meshAsset, setMeshAsset] = useState<LoadedMeshAsset>(() =>
+    createBuiltInMeshAsset("rotor_arm", 220)
+  );
+  const [partLengthMm, setPartLengthMm] = useState<number>(220);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [resolution, setResolution] = useState<VoxelResolution>(24);
+  const [boundaryConditions, setBoundaryConditions] =
+    useState<Hex8BoundaryConditions>(() => ({
+      supportPreset: "min_x",
+      loadDirection: "-Y",
+      fixedPoint: null,
+      loadPoint: null,
+    }));
+
+  // Dual-Bay Materials & Virtual UTM Test Bench Sliders
   const [bayAOverrideId, setBayAOverrideId] = useState<string | null>(
     "cfrp_ud_t700"
   );
   const [bayBId, setBayBId] = useState<string>("abs_industrial");
-  const [appliedLoadN, setAppliedLoadN] = useState<number>(135);
+  const [appliedLoadN, setAppliedLoadN] = useState<number>(380);
   const [operatingTempC, setOperatingTempC] = useState<number>(25);
-  const [wallThicknessMm, setWallThicknessMm] = useState<number>(2.0);
+  const [deformationScale, setDeformationScale] = useState<number>(8);
+  const [isRunningDestructiveTest, setIsRunningDestructiveTest] =
+    useState(false);
+
+  // Off-thread Hex8 Base Solutions for Bay A and Bay B
+  const [baseSolA, setBaseSolA] = useState<Hex8BaseSolution | null>(null);
+  const [baseSolB, setBaseSolB] = useState<Hex8BaseSolution | null>(null);
+  const [isSolvingFea, setIsSolvingFea] = useState(false);
 
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [drawerTab, setDrawerTab] = useState<DrawerTab | null>(null);
@@ -77,7 +119,6 @@ export default function App() {
   );
   const [isLoadingBriefing, setIsLoadingBriefing] = useState(false);
   const briefingAbortRef = useRef<AbortController | null>(null);
-  const stlExporterRef = useRef<(() => void) | null>(null);
 
   // 100% Local Deterministic MCDA Pipeline (60 FPS synchronous)
   const prediction = useMemo(
@@ -85,15 +126,7 @@ export default function App() {
     [request]
   );
 
-  // Active 3D FEA geometry mode derived from profile or custom Ashby numerator
-  const geometryMode = useMemo(() => {
-    const num = prediction.ok
-      ? prediction.ashby.expression.numerator
-      : undefined;
-    return profileToFeaGeometry(request.profile_id, num);
-  }, [request.profile_id, prediction]);
-
-  // Resolve Bay A (user override or #1 TOPSIS winner) and Bay B (challenger)
+  // Resolve Bay A (override or #1 winner) and Bay B (challenger)
   const bayAMaterial = useMemo(() => {
     if (bayAOverrideId) return findMaterialOrFallback(bayAOverrideId);
     if (prediction.ok && prediction.ranked[0]) {
@@ -107,41 +140,156 @@ export default function App() {
     [bayBId]
   );
 
-  // 100% Local Closed-Form FEA Mechanics for Bay A and Bay B (zero API latency)
-  const feaBayA = useMemo(
+  // Off-thread Hex8 Voxel FEA Solve (only re-runs when mesh, grid, BCs, or Poisson ratio changes!)
+  const nuA = bayAMaterial.poisson_ratio;
+  const nuB = bayBMaterial.poisson_ratio;
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const cachedA = hex8FeaClient.getCached(
+      meshAsset.id,
+      resolution,
+      boundaryConditions,
+      nuA
+    );
+    const cachedB = hex8FeaClient.getCached(
+      meshAsset.id,
+      resolution,
+      boundaryConditions,
+      nuB
+    );
+    if (cachedA && cachedB) {
+      setBaseSolA(cachedA);
+      setBaseSolB(cachedB);
+      setIsSolvingFea(false);
+      return;
+    }
+
+    setIsSolvingFea(true);
+    Promise.all([
+      hex8FeaClient.solve(meshAsset, resolution, boundaryConditions, nuA),
+      hex8FeaClient.solve(meshAsset, resolution, boundaryConditions, nuB),
+    ])
+      .then(([solA, solB]) => {
+        if (!cancelled) {
+          setBaseSolA(solA);
+          setBaseSolB(solB);
+          setIsSolvingFea(false);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          console.warn("Hex8 worker solve failed:", err);
+          setIsSolvingFea(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [meshAsset, resolution, boundaryConditions, nuA, nuB]);
+
+  // 60 FPS Linear Elasticity Scaling + Thermal Derating (Zero PCG wait on Load/Temp sliders!)
+  const evalBayA = useMemo(
+    () =>
+      baseSolA
+        ? scaleHex8Solution(baseSolA, bayAMaterial, appliedLoadN, operatingTempC)
+        : null,
+    [baseSolA, bayAMaterial, appliedLoadN, operatingTempC]
+  );
+
+  const evalBayB = useMemo(
+    () =>
+      baseSolB
+        ? scaleHex8Solution(baseSolB, bayBMaterial, appliedLoadN, operatingTempC)
+        : null,
+    [baseSolB, bayBMaterial, appliedLoadN, operatingTempC]
+  );
+
+  // Closed-form analytical reference check (Barlow hoop stress / Euler-Bernoulli / 230W Joule loss)
+  const analyticalGeometry = useMemo(() => {
+    if (meshAsset.source === "builtin" && meshAsset.builtinId) {
+      return meshAsset.builtinId;
+    }
+    const num = prediction.ok
+      ? prediction.ashby.expression.numerator
+      : undefined;
+    return profileToFeaGeometry(
+      request.profile_id,
+      num,
+      request.suggested_geometry
+    );
+  }, [meshAsset, prediction, request.profile_id, request.suggested_geometry]);
+
+  const analyticalBayA = useMemo(
     () =>
       runClosedFormFea({
         material: bayAMaterial,
-        geometry_mode: geometryMode,
+        geometry_mode: analyticalGeometry,
         applied_load_n: appliedLoadN,
         operating_temp_c: operatingTempC,
-        wall_thickness_mm: wallThicknessMm,
+        wall_thickness_mm: 2.5,
       }),
-    [bayAMaterial, geometryMode, appliedLoadN, operatingTempC, wallThicknessMm]
+    [bayAMaterial, analyticalGeometry, appliedLoadN, operatingTempC]
   );
 
-  const feaBayB = useMemo(
+  const analyticalBayB = useMemo(
     () =>
       runClosedFormFea({
         material: bayBMaterial,
-        geometry_mode: geometryMode,
+        geometry_mode: analyticalGeometry,
         applied_load_n: appliedLoadN,
         operating_temp_c: operatingTempC,
-        wall_thickness_mm: wallThicknessMm,
+        wall_thickness_mm: 2.5,
       }),
-    [bayBMaterial, geometryMode, appliedLoadN, operatingTempC, wallThicknessMm]
+    [bayBMaterial, analyticalGeometry, appliedLoadN, operatingTempC]
   );
 
-  const bayATopsis = useMemo(() => {
+  // Virtual UTM ▶ RUN DESTRUCTIVE TEST smooth 60 FPS load ramper
+  useEffect(() => {
+    if (!isRunningDestructiveTest) return;
+    let rafId = 0;
+    let lastTs = performance.now();
+
+    const step = (now: number) => {
+      const dtSec = Math.min((now - lastTs) / 1000, 0.08);
+      lastTs = now;
+
+      setAppliedLoadN((prev) => {
+        const next = Math.min(1200, prev + dtSec * 220);
+        if (next >= 1200) {
+          setIsRunningDestructiveTest(false);
+        }
+        return Math.round(next);
+      });
+
+      rafId = requestAnimationFrame(step);
+    };
+
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [isRunningDestructiveTest]);
+
+  const handleToggleDestructiveTest = () => {
+    if (isRunningDestructiveTest) {
+      setIsRunningDestructiveTest(false);
+    } else {
+      if (appliedLoadN >= 1150) setAppliedLoadN(0);
+      setIsRunningDestructiveTest(true);
+    }
+  };
+
+  const bayAMatchPct = useMemo(() => {
     if (!prediction.ok) return undefined;
-    return prediction.ranked.find((r) => r.material.id === bayAMaterial.id)
-      ?.topsis_score;
+    const hit = prediction.ranked.find((r) => r.material.id === bayAMaterial.id);
+    return hit ? hit.topsis_score * 100 : undefined;
   }, [prediction, bayAMaterial.id]);
 
-  const bayBTopsis = useMemo(() => {
+  const bayBMatchPct = useMemo(() => {
     if (!prediction.ok) return undefined;
-    return prediction.ranked.find((r) => r.material.id === bayBMaterial.id)
-      ?.topsis_score;
+    const hit = prediction.ranked.find((r) => r.material.id === bayBMaterial.id);
+    return hit ? hit.topsis_score * 100 : undefined;
   }, [prediction, bayBMaterial.id]);
 
   const validCompareIds = useMemo(() => {
@@ -185,66 +333,97 @@ export default function App() {
     };
   }, [traceHash, triggerBriefing]);
 
-  // ==================== 5 ONE-CLICK VIVA DEMO PRESETS ====================
+  // Helper to switch built-in geometry + default BCs cleanly
+  const applyBuiltInGeometry = useCallback(
+    (geomId: BuiltInGeometryId, lengthOverrideMm?: number) => {
+      const asset = createBuiltInMeshAsset(geomId, lengthOverrideMm);
+      setMeshAsset(asset);
+      setPartLengthMm(
+        Math.round(
+          Math.max(
+            asset.boundsMm.size[0],
+            asset.boundsMm.size[1],
+            asset.boundsMm.size[2]
+          )
+        )
+      );
+      setBoundaryConditions(defaultBcForAsset(asset));
+      setUploadError(null);
+    },
+    []
+  );
+
+  // ==================== 4 ONE-CLICK DEMO PRESETS ====================
   const handleSelectVivaPreset = (presetId: VivaPresetId) => {
+    setIsRunningDestructiveTest(false);
     setActivePreset(presetId);
     setParseNote(null);
     setDomainWarning(null);
     setCompareIds([]);
 
     switch (presetId) {
-      case "rotor_snap":
+      case "rotor_arm_demo":
         setRequest(buildPresetRequest("rotor_arm"));
         setQueryText(
-          "1.6m hexacopter rotor boom, 135N tip thrust, low deflection, max FoS"
+          "1.6m hexacopter rotor boom, high stiffness-to-weight, low tip deflection"
         );
+        applyBuiltInGeometry("rotor_arm", 220);
         setBayAOverrideId("cfrp_ud_t700");
         setBayBId("abs_industrial");
-        setAppliedLoadN(135);
+        setAppliedLoadN(380);
         setOperatingTempC(25);
-        setWallThicknessMm(2.0);
+        setDeformationScale(8);
         break;
 
-      case "thermal_fail":
+      case "thermal_mount_demo":
         setRequest(buildPresetRequest("motor_mount"));
         setQueryText(
-          "Heavy-lift brushless motor firewall mount at 185°C continuous heat, 70N torque load"
+          "Heavy-lift brushless motor firewall mount at 185°C continuous heat"
         );
+        applyBuiltInGeometry("motor_mount", 84);
         setBayAOverrideId("ti_6al_4v");
         setBayBId("cfrp_ud_t700");
-        setAppliedLoadN(70);
+        setAppliedLoadN(320);
         setOperatingTempC(185);
-        setWallThicknessMm(3.0);
+        setDeformationScale(10);
         break;
 
-      case "drop_impact":
-        setRequest(buildPresetRequest("landing_skid"));
-        setQueryText(
-          "Hard-landing UAV curved C-arch skid absorbing 160N impact shock without snapping"
+      case "water_pipe_demo":
+        setRequest(
+          buildCustomRequest({
+            objective_label: "Pressurized Cold/Warm Water Pipe",
+            suggested_geometry: "pressurized_pipe",
+            ashby_formula: { preset_id: "specific_strength" },
+            hard_constraints: {
+              max_cost_inr_per_kg: 1200,
+              min_service_temp_c: 55,
+              min_yield_strength_mpa: 40,
+            },
+            weights: {
+              ashby: 0.4,
+              cost: 0.35,
+              thermal: 0.1,
+              machinability: 0.15,
+              strength: 0,
+            },
+          })
         );
-        setBayAOverrideId("kevlar_49_epoxy");
-        setBayBId("al_7075_t6");
-        setAppliedLoadN(160);
-        setOperatingTempC(25);
-        setWallThicknessMm(3.0);
-        break;
-
-      case "rf_gate":
-        setRequest(buildPresetRequest("electronics_bay"));
         setQueryText(
-          "GNSS & telemetry avionics bay enclosure requiring strict RF transparency (non-conductive)"
+          "Pressurized water pipe under internal hoop pressure, budget-friendly and corrosion-safe"
         );
-        setBayAOverrideId("g10_fr4");
-        setBayBId("cfrp_qi_t300");
-        setAppliedLoadN(45);
-        setOperatingTempC(55);
-        setWallThicknessMm(2.5);
+        applyBuiltInGeometry("pressurized_pipe", 180);
+        setBayAOverrideId("al_6061_t6");
+        setBayBId("pvc_sch40_rigid");
+        setAppliedLoadN(520);
+        setOperatingTempC(45);
+        setDeformationScale(12);
         break;
 
-      case "cable_230w":
+      case "cable_230w_demo":
         setRequest(
           buildCustomRequest({
             objective_label: "230W High-Current Charging Cable Conductor",
+            suggested_geometry: "electrical_conductor",
             ashby_formula: { preset_id: "electrical_conductor" },
             hard_constraints: {
               min_electrical_conductivity_ms_m: 10,
@@ -259,30 +438,65 @@ export default function App() {
             },
           })
         );
-        setQueryText("A wire for 230W charging cable (20V / 11.5A, minimal Joule loss)");
+        setQueryText(
+          "A wire for 230W charging cable (20V / 11.5A, minimal Joule heating)"
+        );
+        applyBuiltInGeometry("electrical_conductor", 160);
         setBayAOverrideId("cu_c11000_etp");
         setBayBId("al_1350_h19");
-        setAppliedLoadN(35);
+        setAppliedLoadN(180);
         setOperatingTempC(65);
-        setWallThicknessMm(2.5);
+        setDeformationScale(8);
         break;
     }
   };
 
+  const handleUploadFile = async (file: File) => {
+    setIsRunningDestructiveTest(false);
+    setUploadError(null);
+    try {
+      const asset = await parseUploadedMeshFile(file, 150);
+      setMeshAsset(asset);
+      setPartLengthMm(150);
+      setBoundaryConditions(defaultBcForAsset(asset));
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : "Failed to parse uploaded 3D mesh."
+      );
+    }
+  };
+
+  const handlePartLengthChange = (nextMm: number) => {
+    setPartLengthMm(nextMm);
+    setMeshAsset((prev) => rescaleAssetLength(prev, nextMm));
+  };
+
   const handleSelectProfile = (profileId: ProfileId) => {
+    setIsRunningDestructiveTest(false);
     setActivePreset(null);
     setParseNote(null);
     setDomainWarning(null);
     setCompareIds([]);
     setBayAOverrideId(null);
+
     if (profileId === "custom") {
       setRequest(buildCustomRequest());
+      if (meshAsset.source === "builtin") applyBuiltInGeometry("astm_dogbone");
     } else {
       setRequest(buildPresetRequest(profileId));
+      if (meshAsset.source === "builtin") {
+        const mapped = profileToFeaGeometry(profileId);
+        applyBuiltInGeometry(
+          mapped === "fuselage_frame" || mapped === "electronics_bay"
+            ? "i_beam"
+            : (mapped as BuiltInGeometryId)
+        );
+      }
     }
   };
 
   const handleResetProfile = () => {
+    setIsRunningDestructiveTest(false);
     setParseNote(null);
     setDomainWarning(null);
     setCompareIds([]);
@@ -329,18 +543,28 @@ export default function App() {
     });
   };
 
-  const handleAnalyzeQuery = async () => {
+  const handleAnalyzeQuery = async (overrideBrief?: string) => {
+    const activeBrief = (overrideBrief ?? queryText).trim();
+    if (!activeBrief) return;
+    setIsRunningDestructiveTest(false);
     setIsAnalyzing(true);
     setActivePreset(null);
     try {
       const res = await parseMissionQuery({
-        brief: queryText,
+        brief: activeBrief,
         current_profile_id: request.profile_id,
       });
       setRequest(res.prediction_request);
       setBayAOverrideId(null);
       setCompareIds([]);
       setDomainWarning(res.domain_warning ?? null);
+
+      // Auto-route geometry to suggested part (or ASTM Dog-Bone fallback) if not using uploaded STL
+      if (meshAsset.source === "builtin") {
+        const geom = res.prediction_request.suggested_geometry ?? "astm_dogbone";
+        applyBuiltInGeometry(geom);
+      }
+
       setParseNote({
         reasoning: res.reasoning,
         source: res.source,
@@ -350,7 +574,8 @@ export default function App() {
       });
     } catch (err) {
       setParseNote({
-        reasoning: "Could not reach /api/parse-mission; keeping local engine settings.",
+        reasoning:
+          "Could not reach /api/parse-mission; keeping local engine settings.",
         source: "deterministic-fallback",
         ai_status: "fallback_error",
         parse_error:
@@ -361,7 +586,7 @@ export default function App() {
     }
   };
 
-  const handleToggleCompare = (materialId: string) => {
+  const handleToggleCompare = useCallback((materialId: string) => {
     setCompareIds((prev) => {
       if (prev.includes(materialId)) {
         return prev.filter((id) => id !== materialId);
@@ -369,19 +594,22 @@ export default function App() {
       if (prev.length >= 3) return prev;
       return [...prev, materialId];
     });
-  };
+  }, []);
 
-  const handleInspectMaterial = (materialId: string) => {
+  const handleInspectMaterial = useCallback((materialId: string) => {
     setInspectedId(materialId);
     setDrawerTab("inspect");
-  };
-
-  const handleRegisterStlExporter = useCallback((fn: (() => void) | null) => {
-    stlExporterRef.current = fn;
   }, []);
 
   const handleExportStl = () => {
-    stlExporterRef.current?.();
+    const safeName = meshAsset.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_|_$/g, "");
+    exportGeometryToStlFile(
+      meshAsset.geometry,
+      `aeromat_${safeName || "part"}_${bayAMaterial.id}.stl`
+    );
   };
 
   const handlePrintDossier = () => {
@@ -394,8 +622,10 @@ export default function App() {
       <TopInstrumentHeader
         activePresetId={activePreset}
         onSelectPreset={handleSelectVivaPreset}
+        onUploadFile={handleUploadFile}
         onExportStl={handleExportStl}
         onPrintDossier={handlePrintDossier}
+        isSolvingFea={isSolvingFea}
       />
 
       {/* Main 2-Column Aerospace Test-Rig Workspace */}
@@ -431,13 +661,31 @@ export default function App() {
               </ul>
             </div>
           ) : (
-            <div className="mx-auto max-w-[1380px] space-y-5">
-              {/* HERO SECTION 1: Dual-Bay 3D Live Stress & Break-Test Chamber */}
+            <div className="mx-auto max-w-[1400px] space-y-5">
+              {/* HERO SECTION 1: 3D Hex8 Voxel FEA & Virtual UTM Lab */}
               <StressLabSection
-                bayA={feaBayA}
-                bayB={feaBayB}
-                bayATopsis={bayATopsis}
-                bayBTopsis={bayBTopsis}
+                meshAsset={meshAsset}
+                onSelectBuiltInGeometry={(id) => applyBuiltInGeometry(id)}
+                onUploadFile={handleUploadFile}
+                uploadError={uploadError}
+                partLengthMm={partLengthMm}
+                onPartLengthChange={handlePartLengthChange}
+                resolution={resolution}
+                onResolutionChange={setResolution}
+                boundaryConditions={boundaryConditions}
+                onBoundaryConditionsChange={setBoundaryConditions}
+                onResetBoundaryConditions={() =>
+                  setBoundaryConditions(defaultBcForAsset(meshAsset))
+                }
+                bayAMaterial={bayAMaterial}
+                bayBMaterial={bayBMaterial}
+                evalBayA={evalBayA}
+                evalBayB={evalBayB}
+                analyticalBayA={analyticalBayA}
+                analyticalBayB={analyticalBayB}
+                isSolvingFea={isSolvingFea}
+                bayAMatchPct={bayAMatchPct}
+                bayBMatchPct={bayBMatchPct}
                 catalog={CATALOG}
                 onSelectBayA={(id) => setBayAOverrideId(id)}
                 onSelectBayB={(id) => setBayBId(id)}
@@ -445,9 +693,10 @@ export default function App() {
                 onLoadChange={setAppliedLoadN}
                 operatingTempC={operatingTempC}
                 onTempChange={setOperatingTempC}
-                wallThicknessMm={wallThicknessMm}
-                onWallChange={setWallThicknessMm}
-                onRegisterStlExporter={handleRegisterStlExporter}
+                deformationScale={deformationScale}
+                onDeformationScaleChange={setDeformationScale}
+                isRunningDestructiveTest={isRunningDestructiveTest}
+                onToggleDestructiveTest={handleToggleDestructiveTest}
               />
 
               {/* Compact Deterministic Status Strip */}
@@ -469,24 +718,24 @@ export default function App() {
                 </div>
               )}
 
-              {/* SECTION 2: Precision Ranked Shortlist & 2D Ashby/Pareto Map */}
+              {/* SECTION 2: Ranked Shortlist & 2D Ashby/Pareto Trade-Off Map */}
               <div className="grid grid-cols-1 gap-4 2xl:grid-cols-12">
                 <div className="2xl:col-span-7">
                   <RankedShortlistTable
                     ranked={prediction.ranked}
                     ashby={prediction.ashby}
-                    geometryMode={geometryMode}
+                    baseSolution={baseSolA}
+                    meshVolumeCm3={meshAsset.volumeCm3}
                     appliedLoadN={appliedLoadN}
                     operatingTempC={operatingTempC}
-                    wallThicknessMm={wallThicknessMm}
                     bayAId={bayAMaterial.id}
                     bayBId={bayBMaterial.id}
                     relaxationSuggestions={prediction.relaxation_suggestions}
                     compareIds={validCompareIds}
                     onToggleCompare={handleToggleCompare}
                     onInspectMaterial={handleInspectMaterial}
-                    onAssignBayA={(id) => setBayAOverrideId(id)}
-                    onAssignBayB={(id) => setBayBId(id)}
+                    onAssignBayA={setBayAOverrideId}
+                    onAssignBayB={setBayBId}
                     onApplyRelaxation={handleApplyRelaxation}
                     onOpenDisqualified={() => setDrawerTab("disqualified")}
                   />
@@ -529,21 +778,21 @@ export default function App() {
         </main>
       </div>
 
-      {/* Dedicated Clean 1-Page Print Validation Dossier (@media print) */}
+      {/* Dedicated Clean 1-Page Print Lab Validation Report (@media print) */}
       {prediction.ok && (
         <div className="print-only space-y-4 bg-white p-2 text-[#111214]">
           <div className="flex items-baseline justify-between border-b-2 border-[#111214] pb-2">
             <div>
               <h1 className="font-display text-[18px] font-bold uppercase">
-                AEROMAT // STRUCTURAL MATERIAL VALIDATION DOSSIER
+                AEROMAT // 3D HEX8 FEA &amp; MATERIALS VALIDATION REPORT
               </h1>
               <p className="font-mono-num text-[10px] text-[#57585C]">
-                RVCE Mechanical / Materials Engineering Test Sheet · Engine v2.0.0 ·
-                Audit Hash #{prediction.audit_trace.input_hash}
+                RVCE Mechanical / Materials Engineering Test Sheet · 3D Hex8 EbE-PCG
+                Solver · Audit Hash #{prediction.audit_trace.input_hash}
               </p>
             </div>
             <div className="font-mono-num text-right text-[10px]">
-              <div>Objective: {prediction.audit_trace.objective_label}</div>
+              <div>Part Mesh: {meshAsset.name}</div>
               <div>
                 Ashby Index: {prediction.ashby.formula_string} [
                 {prediction.ashby.unit_string}]
@@ -551,54 +800,52 @@ export default function App() {
             </div>
           </div>
 
-          {/* Head-to-Head FEA Summary Table */}
+          {/* Head-to-Head 3D Hex8 FEA Summary Table */}
           <div>
             <h2 className="font-mono-num mb-1.5 text-[11px] font-bold uppercase">
-              1. Closed-Form Structural Test Bench ({feaBayA.geometry_summary} ·
-              Load {appliedLoadN} N · Temp {operatingTempC} °C)
+              1. 3D Hex8 Voxel FEA Test Results ({baseSolA?.elementCount ?? "—"}{" "}
+              Elements · Load {appliedLoadN} N · Temp {operatingTempC} °C)
             </h2>
             <table className="font-mono-num w-full border-collapse border border-[#111214] text-[10.5px]">
               <thead>
                 <tr className="bg-[#F2F1EC] text-left">
                   <th className="border border-[#D4D3CC] p-1.5">Chamber</th>
                   <th className="border border-[#D4D3CC] p-1.5">Material</th>
-                  <th className="border border-[#D4D3CC] p-1.5">σ_max (MPa)</th>
+                  <th className="border border-[#D4D3CC] p-1.5">σ_v Max (MPa)</th>
                   <th className="border border-[#D4D3CC] p-1.5">δ_max (mm)</th>
                   <th className="border border-[#D4D3CC] p-1.5">Mass (g)</th>
                   <th className="border border-[#D4D3CC] p-1.5">FoS</th>
-                  <th className="border border-[#D4D3CC] p-1.5">Burst (N)</th>
+                  <th className="border border-[#D4D3CC] p-1.5">Yield Load (N)</th>
                   <th className="border border-[#D4D3CC] p-1.5">Verdict</th>
                 </tr>
               </thead>
               <tbody>
                 {[
-                  { label: "Bay A (Winner)", f: feaBayA },
-                  { label: "Bay B (Challenger)", f: feaBayB },
-                ].map(({ label, f }) => (
+                  { label: "Bay A (#1 Winner)", ev: evalBayA, mat: bayAMaterial },
+                  { label: "Bay B (Challenger)", ev: evalBayB, mat: bayBMaterial },
+                ].map(({ label, ev, mat }) => (
                   <tr key={label}>
                     <td className="border border-[#D4D3CC] p-1.5 font-semibold">
                       {label}
                     </td>
+                    <td className="border border-[#D4D3CC] p-1.5">{mat.name}</td>
                     <td className="border border-[#D4D3CC] p-1.5">
-                      {f.material_name}
+                      {ev ? ev.maxVonMisesMpa.toFixed(1) : "—"}
                     </td>
                     <td className="border border-[#D4D3CC] p-1.5">
-                      {f.max_stress_mpa.toFixed(1)}
+                      {ev ? ev.maxDisplacementMm.toFixed(2) : "—"}
                     </td>
                     <td className="border border-[#D4D3CC] p-1.5">
-                      {f.max_deflection_mm.toFixed(2)}
-                    </td>
-                    <td className="border border-[#D4D3CC] p-1.5">
-                      {f.mass_g.toFixed(1)}
+                      {ev ? ev.partMassG.toFixed(1) : "—"}
                     </td>
                     <td className="border border-[#D4D3CC] p-1.5 font-bold">
-                      {f.fos >= 99 ? "99+" : f.fos.toFixed(2)}
+                      {ev ? (ev.fos >= 99 ? "99+" : ev.fos.toFixed(2)) : "—"}
                     </td>
                     <td className="border border-[#D4D3CC] p-1.5">
-                      {f.burst_load_n.toFixed(0)}
+                      {ev ? ev.yieldLoadN.toFixed(0) : "—"}
                     </td>
                     <td className="border border-[#D4D3CC] p-1.5 font-bold">
-                      {f.failure_mode}
+                      {ev ? ev.failureMode : "—"}
                     </td>
                   </tr>
                 ))}
@@ -606,17 +853,14 @@ export default function App() {
             </table>
           </div>
 
-          {/* Substituted Closed-Form Equations */}
+          {/* Analytical Closed-Form Equations */}
           <div>
             <h2 className="font-mono-num mb-1.5 text-[11px] font-bold uppercase">
-              2. Substituted Analytical Equations (Bay A)
+              2. Analytical Reference Equations (Bay A)
             </h2>
             <div className="font-mono-num grid grid-cols-3 gap-2 text-[10px]">
-              {feaBayA.equations.map((eq) => (
-                <div
-                  key={eq.symbol}
-                  className="border border-[#D4D3CC] p-2"
-                >
+              {analyticalBayA.equations.map((eq) => (
+                <div key={eq.symbol} className="border border-[#D4D3CC] p-2">
                   <div className="font-bold">
                     {eq.symbol} = {eq.formula}
                   </div>
@@ -630,7 +874,7 @@ export default function App() {
           {/* TOPSIS Shortlist Top 5 */}
           <div>
             <h2 className="font-mono-num mb-1.5 text-[11px] font-bold uppercase">
-              3. Multi-Criteria TOPSIS Shortlist ({prediction.passing.length}{" "}
+              3. Multi-Criteria Ranked Shortlist ({prediction.passing.length}{" "}
               Passing · {prediction.disqualified.length} Disqualified)
             </h2>
             <table className="font-mono-num w-full border-collapse border border-[#111214] text-[10px]">
@@ -638,7 +882,7 @@ export default function App() {
                 <tr className="bg-[#F2F1EC] text-left">
                   <th className="border border-[#D4D3CC] p-1.5">Rank</th>
                   <th className="border border-[#D4D3CC] p-1.5">Material</th>
-                  <th className="border border-[#D4D3CC] p-1.5">C_i</th>
+                  <th className="border border-[#D4D3CC] p-1.5">Match %</th>
                   <th className="border border-[#D4D3CC] p-1.5">Ashby</th>
                   <th className="border border-[#D4D3CC] p-1.5">Cost (₹/kg)</th>
                   <th className="border border-[#D4D3CC] p-1.5">Pareto</th>
@@ -654,7 +898,7 @@ export default function App() {
                       {r.material.name}
                     </td>
                     <td className="border border-[#D4D3CC] p-1.5">
-                      {r.topsis_score.toFixed(4)}
+                      {Math.round(r.topsis_score * 100)}%
                     </td>
                     <td className="border border-[#D4D3CC] p-1.5">
                       {r.ashby_index.toFixed(2)}

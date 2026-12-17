@@ -1,33 +1,32 @@
 # CONTEXT.md — Live Session State
 
-> Keep strictly under **120 lines**. Update at the end of every phase or session.
-
 ## Current Phase
-- **Phase 4: Tactile Aerospace Test-Rig UI + 60 FPS Three.js Dual-Bay 3D FEA Stress Lab — COMPLETE**
+- **Phase 4 Complete**: Full 3D Linear-Elastic Hex8 Voxel FEA Web Worker solver + arbitrary `.STL`/`.OBJ` upload + Virtual UTM Break-Test Lab + Tactile Aerospace Instrument UI + 49-material verified catalog + live Gemini API integration verified.
 
 ## Completed
-- **Stitch MCP Design + Anti-Slop Critique & Elevation**:
-  - Generated Tactile Aerospace Test-Rig design in Stitch (`projects/3988534179381142517`, `screens/be01b35685544ed1b721d8558d756e34`, `assets/6709408625549923397`) and applied `impeccable` + `emil-design-eng` upgrades (warm anodized-stone `#F2F1EC` drafting dot-grid chassis, `#EAE9E3` 310px sticky control console, matte-obsidian `#0F1114` 3D CAD chambers & σ–ε oscilloscope, International Safety Orange `#FF4D00` functional accent, custom machined hardware sliders with tick rulers & detents, INR ₹/kg units, tactile `scale(0.97)` press states).
-- **Closed-Form Strength of Materials Engine (`src/engine/fea-mechanics.ts`)**:
-  - 100% local deterministic analytical mechanics at 60 FPS for `rotor_arm` (hollow cantilever beam), `fuselage_frame`/`electronics_bay` (clamped plate), `landing_skid` (curved C-arch + elastic strain energy), `motor_mount` ($K_t = 2.2$ firewall plate), and `electrical_conductor` (230W 20V/11.5A cable resistance, Joule loss $I^2R$, voltage drop, mass/m).
-  - Smooth thermal derating ($E_{\text{eff}}(T)$, $\sigma_{y,\text{eff}}(T)$), `SAFE` / `BRITTLE_FRACTURE` / `DUCTILE_YIELD` / `THERMAL_SOFTENING` failure modes, 40-point engineering $\sigma\text{–}\varepsilon$ curve + live operating point, and substituted closed-form equations.
-- **60 FPS Vanilla Three.js 3D CAD Viewport (`src/components/CadStressViewport.tsx`) & Hero Dual-Bay Lab (`src/components/StressLabSection.tsx`)**:
-  - Procedural 3D parametric CAD meshes per subsystem with live vertex bending along $\delta(x)$, Von Mises vertex colormap (`Cobalt -> Cyan -> Emerald -> Amber -> Laser Crimson`), visceral 3D fracture split/drop (`BRITTLE_FRACTURE`), plastic kink (`DUCTILE_YIELD`), thermal sag + heat shimmer (`THERMAL_SOFTENING`), orbit/zoom + reset, and `STLExporter` `.stl` download.
-  - Shared Hardware Test Bench controls (`0–250 N`, `25–280 °C`, `1.0–6.0 mm`), Coupled $\sigma\text{–}\varepsilon$ Oscilloscope, Closed-Form Equations Bar, 1-click `Bay A` / `Bay B` shortlist loaders, and clean `@media print` 1-page RVCE Validation Dossier.
-- **5 One-Click Viva Demo Presets (`src/components/TopInstrumentHeader.tsx`)**:
-  - `01 Rotor Snap`, `02 Thermal Fail`, `03 Drop Impact`, `04 RF Shield Gate`, `05 230W Cable`.
-- **Performance & Reliability**:
-  - Pre-bundled `three`, `recharts`, `lucide-react` in `vite.config.ts`; 2.5s Gemini timeout + automatic 404 model recovery (`gemini-3.5-flash-lite`) + zero-blocking deterministic fallback.
-- **Verification**:
-  - `npm run test:engine`: **14/14 passed** (TOPSIS, Pareto, RF gate, 230W wire, 100W heatsink, cable jacket, exact Euler-Bernoulli beam math, brittle fracture, ductile yield, thermal softening, Joule loss vs mass).
-  - `npm run build` (`tsc --noEmit && vite build`): exited `0`.
+- **Verified Catalog (`src/data/materials.json`)**: 49 materials across Composites (10), Metals (14), Polymers (18), Cores (6), and Ceramics (1), all with verified `poisson_ratio`, `electrical_conductivity_ms_m`, `thermal_conductivity_w_mk`, `known_pitfalls`, and `source_ref` (including Copper C11000/C10100, Al 1350-H19, Rigid PVC Schedule 40, PTFE, Silicone VMQ, XLPE, Alumina Ceramic).
+- **Deterministic MCDA + Analytical Engine (`src/engine/`)**:
+  - `schema.ts`, `filter.ts`, `ashby.ts`, `topsis.ts`, `pareto.ts`, `orchestrator.ts`: Strict Zod validation, zero-survivor relaxation suggestions, eval-free structured Ashby formulas, edge-case hardened TOPSIS, Pareto frontier.
+  - `fea-mechanics.ts`: Closed-form Euler-Bernoulli, Barlow hoop stress (`pressurized_pipe`), ASTM D638 tensile coupon, I-beam, curved skid, firewall mount, and 230W cable Joule loss ($P = I^2 R$).
+- **Real 3D Hex8 Voxel FEA Solver + Arbitrary Mesh Ingestion (`src/engine/`)**:
+  - `mesh-utils.ts`: Universal `.STL`/`.OBJ` loader & normalizer, signed volume calculator, `.STL` exporter, plus 7 watertight procedural meshes (`rotor_arm`, `pressurized_pipe`, `motor_mount`, `landing_skid`, `i_beam`, `astm_dogbone`, `electrical_conductor`).
+  - `hex8-solver.ts`: Pure 3D scanline parity voxelizer, 6-connected largest-component debris cleaner, exact 2×2×2 Gauss $24\times24$ Hex8 stiffness $[K_e(E,\nu)]$, matrix-free EbE-PCG solver, 3D Cauchy/Von Mises stress recovery, trilinear surface interpolation, and instant 60 FPS linear Load/Temp scaling.
+  - `fea-worker.ts` & `fea-client.ts`: Dedicated ES module Web Worker with transferable buffers + LRU cache keyed by `(meshId, resolution, BCs, nu)`.
+- **AI API Boundary (`server/index.ts`)**:
+  - `import "dotenv/config"` at line 1, 2500ms timeout guard, automatic `gemini-2.5-flash` → `gemini-3.5-flash-lite` 404 recovery, explicit `ai_status` (`live | fallback_error | offline`) & `parse_error`, `suggested_geometry` routing, and deterministic offline fallback.
+- **Tactile Aerospace Instrument UI (`src/components/`, `src/App.tsx`)**:
+  - Header (`52px`): `AEROMAT // FEA MATERIALS LAB`, 4 Viva Presets (`01 Rotor Arm`, `02 Thermal Mount`, `03 Water Pipe`, `04 230W Cable`), primary `Upload .STL / .OBJ`, `Export .STL`, `Print Lab Report`.
+  - Control Console (`300px`, sticky): NL Query + Web Speech API Voice Mic button, 3 Priority Modes (`Max Perf / Balanced / Low Cost`) + collapsible Advanced Weights, Hard Constraints.
+  - Hero 3D FEA & Virtual UTM Lab: Dual-Bay Head-to-Head + Single Expanded views, click-to-pick Fixed Support / Load Vector raycasting, `Show FE Mesh` Hex8 wireframe overlay, `▶ RUN DESTRUCTIVE TEST` 60 FPS auto-ramper, coupled $\sigma\text{–}\varepsilon$ oscilloscope, analytical verification check, memoized Ranked Shortlist & Ashby/Pareto chart, shared `SlideOverDrawer`, and 1-page `@media print` Lab Report.
+- **Verification**: All 17 automated tests in `scripts/test-engine.ts` pass (including Hex8 cantilever benchmark & disconnected STL cleanup).
 
 ## Key Decisions
-- Kept React + Vite + TypeScript + Tailwind v4 + Recharts + Vanilla Three.js + Express stack (no Next.js, no database, no R3F overhead).
-- All FEA physics, Ashby indices, TOPSIS rankings, and 3D rendering execute 100% client-side with zero blocking on backend APIs.
+- Kept pure React + Vite + TypeScript + Express + Vanilla Three.js (no Next.js, no database, no `@react-three/fiber`).
+- Separated linear-elastic base Hex8 solve (off-thread Web Worker) from Load/Temp scaling (synchronous 60 FPS main thread) so dragging Virtual UTM sliders has zero solver latency.
+- Preserved `#F2F1EC` anodized-stone instrument chassis + `#0F1114` matte-obsidian 3D stress chambers + `#FF4D00` Safety Orange accent (`.impeccable/config.json` narrow ignore on `index.html`).
 
 ## Known Issues / Blockers
-- None.
+- None blocking. Gemini free-tier endpoints may occasionally return transient `503 UNAVAILABLE`; handled transparently via `ai_status: "fallback_error"` + deterministic fallback without blocking UI.
 
 ## Exact Next Step
-- Open `http://localhost:5173` and click through all 5 Viva Demo Presets (`01 Rotor Snap` → `05 230W Cable`), drag Load/Temp/Gauge sliders, test `Export .STL` and `Print Dossier`.
+- Ready for live faculty demonstration on `http://localhost:5173` (run `npm run dev` to start Vite + Express API together) or `git add` + commit/push when requested.

@@ -1,5 +1,12 @@
-import { useState } from "react";
-import { ArrowRight, ChevronDown, ChevronUp, RotateCcw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
+  Mic,
+  MicOff,
+  RotateCcw,
+} from "lucide-react";
 import {
   COMPONENT_PRESETS,
   describeAshbyFormula,
@@ -16,6 +23,31 @@ import {
 } from "../engine";
 
 export type WorkbenchMode = "simple" | "technical";
+export type PriorityPresetMode = "performance" | "balanced" | "low_cost";
+
+const PRIORITY_PRESET_WEIGHTS: Record<PriorityPresetMode, PriorityWeights> = {
+  performance: {
+    ashby: 0.65,
+    cost: 0.05,
+    thermal: 0.2,
+    machinability: 0.1,
+    strength: 0,
+  },
+  balanced: {
+    ashby: 0.45,
+    cost: 0.25,
+    thermal: 0.15,
+    machinability: 0.15,
+    strength: 0,
+  },
+  low_cost: {
+    ashby: 0.25,
+    cost: 0.5,
+    thermal: 0.1,
+    machinability: 0.15,
+    strength: 0,
+  },
+};
 
 const PROCESS_OPTIONS = [
   "All Processes",
@@ -29,11 +61,43 @@ const PROCESS_OPTIONS = [
   "SLS 3D Printing",
   "High-Temp FDM 3D Printing",
   "Injection Molding",
+  "Pipe Extrusion",
   "Waterjet",
   "Sheet Bending",
   "Wire Drawing",
   "Wire Extrusion",
 ];
+
+// Minimal ambient typings for Web Speech API (Chrome/Edge)
+interface SpeechRecognitionAlternativeLike {
+  transcript: string;
+}
+interface SpeechRecognitionResultLike {
+  0: SpeechRecognitionAlternativeLike;
+}
+interface SpeechRecognitionEventLike {
+  results: ArrayLike<SpeechRecognitionResultLike>;
+}
+interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((ev: SpeechRecognitionEventLike) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+
+function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as {
+    SpeechRecognition?: SpeechRecognitionCtor;
+    webkitSpeechRecognition?: SpeechRecognitionCtor;
+  };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+}
 
 interface ControlRailProps {
   mode: WorkbenchMode;
@@ -45,7 +109,7 @@ interface ControlRailProps {
   onFormulaChange: (next: AshbyFormula, objectiveLabel?: string) => void;
   queryText: string;
   onQueryTextChange: (value: string) => void;
-  onAnalyzeQuery: () => void;
+  onAnalyzeQuery: (overrideBrief?: string) => void;
   isAnalyzing: boolean;
   parseNote: {
     reasoning: string;
@@ -73,8 +137,62 @@ export function ControlRail({
   onResetProfile,
 }: ControlRailProps) {
   const [constraintsOpen, setConstraintsOpen] = useState(true);
+  const [advancedWeightsOpen, setAdvancedWeightsOpen] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const speechSupported = getSpeechRecognitionCtor() !== null;
+
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.stop();
+    };
+  }, []);
+
   const normW = normalizeWeights(request.weights);
   const resolvedExpr = resolveAshbyExpression(request.ashby_formula);
+
+  // Determine which of the 3 clean priority presets best matches active weights
+  const activePriorityPreset: PriorityPresetMode | null = (() => {
+    for (const key of ["performance", "balanced", "low_cost"] as const) {
+      const target = PRIORITY_PRESET_WEIGHTS[key];
+      const dist =
+        Math.abs(normW.ashby - target.ashby) +
+        Math.abs(normW.cost - target.cost) +
+        Math.abs(normW.thermal - target.thermal) +
+        Math.abs(normW.machinability - target.machinability);
+      if (dist < 0.08) return key;
+    }
+    return null;
+  })();
+
+  const handleToggleVoice = () => {
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor) return;
+
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
+
+    const rec = new Ctor();
+    rec.lang = "en-US";
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    rec.onresult = (ev) => {
+      const transcript = ev.results?.[0]?.[0]?.transcript?.trim();
+      if (transcript) {
+        onQueryTextChange(transcript);
+        onAnalyzeQuery(transcript);
+      }
+    };
+    rec.onerror = () => setIsListening(false);
+    rec.onend = () => setIsListening(false);
+
+    recognitionRef.current = rec;
+    setIsListening(true);
+    rec.start();
+  };
 
   const updateNum = (key: keyof HardConstraints, raw: string) => {
     const trimmed = raw.trim();
@@ -112,13 +230,13 @@ export function ControlRail({
   }> = [
     { key: "ashby", label: "Ashby Index" },
     { key: "cost", label: "Unit Cost (₹/kg)" },
-    { key: "thermal", label: "Thermal Stability" },
+    { key: "thermal", label: "Thermal Limit" },
     { key: "machinability", label: "Machinability" },
   ];
 
   return (
-    <aside className="no-print flex flex-col border-b border-[#D4D3CC] bg-[#EAE9E3] lg:sticky lg:top-[52px] lg:h-[calc(100vh-52px)] lg:w-[310px] lg:shrink-0 lg:border-r lg:border-b-0">
-      <div className="flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-4 py-4">
+    <aside className="no-print flex flex-col border-b border-[#D4D3CC] bg-[#EAE9E3] lg:sticky lg:top-[52px] lg:h-[calc(100vh-52px)] lg:w-[300px] lg:shrink-0 lg:border-r lg:border-b-0">
+      <div className="flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-3.5 py-4">
         {/* Console Title + Simple/Technical Switch */}
         <div className="flex items-center justify-between gap-2 border-b border-[#D4D3CC] pb-3">
           <div>
@@ -126,7 +244,7 @@ export function ControlRail({
               Control Console
             </div>
             <div className="font-mono-num text-[9.5px] tracking-[0.05em] text-[#57585C] uppercase">
-              TOPSIS Calibration Rig
+              Screening &amp; Priority Rig
             </div>
           </div>
           <div className="flex items-center gap-1">
@@ -165,29 +283,65 @@ export function ControlRail({
           </div>
         </div>
 
-        {/* Mission / Material Query Input + Safety Orange Execute Button */}
+        {/* Mission / Material Query Input + Voice Mic + Execute */}
         <section className="space-y-2">
-          <label
-            htmlFor="nl-mission-query"
-            className="font-mono-num block text-[10px] font-semibold tracking-[0.06em] text-[#57585C] uppercase"
-          >
-            Mission / Material Query
-          </label>
+          <div className="flex items-center justify-between">
+            <label
+              htmlFor="nl-mission-query"
+              className="font-mono-num block text-[10px] font-semibold tracking-[0.06em] text-[#57585C] uppercase"
+            >
+              Mission / Part Query
+            </label>
+            {speechSupported && (
+              <button
+                type="button"
+                onClick={handleToggleVoice}
+                title={
+                  isListening
+                    ? "Stop voice input"
+                    : "Speak engineering query (Web Speech API)"
+                }
+                className={`font-mono-num inline-flex items-center gap-1 rounded-[2px] border px-1.5 py-0.5 text-[9.5px] font-semibold transition active:scale-95 ${
+                  isListening
+                    ? "animate-pulse border-[#FF4D00] bg-[#FF4D00] text-white"
+                    : "border-[#D4D3CC] bg-[#F7F6F2] text-[#111214] hover:border-[#111214]"
+                }`}
+              >
+                {isListening ? (
+                  <>
+                    <MicOff className="h-3 w-3" />
+                    LISTENING
+                  </>
+                ) : (
+                  <>
+                    <Mic className="h-3 w-3 text-[#FF4D00]" />
+                    VOICE
+                  </>
+                )}
+              </button>
+            )}
+          </div>
           <textarea
             id="nl-mission-query"
             rows={3}
             value={queryText}
             onChange={(e) => onQueryTextChange(e.target.value)}
-            placeholder="e.g., A wire for 230W charging cable, or 1.6m hexacopter rotor boom 135N thrust..."
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                onAnalyzeQuery();
+              }
+            }}
+            placeholder="e.g., Pressurized cold water pipe, A wire for 230W charging cable, or lightweight 250°C bracket..."
             className="font-mono-num w-full resize-none rounded-[3px] border border-[#111214]/40 bg-[#F7F6F2] px-2.5 py-2 text-[11.5px] leading-[1.45] text-[#111214] placeholder:text-[#8A8B8E] focus:border-[#111214] focus:bg-white focus:outline-none"
           />
           <button
             type="button"
-            onClick={onAnalyzeQuery}
+            onClick={() => onAnalyzeQuery()}
             disabled={isAnalyzing}
-            className="font-mono-num flex w-full items-center justify-between rounded-[3px] bg-[#FF4D00] px-3 py-2 text-[11.5px] font-bold tracking-[0.06em] text-white uppercase transition duration-150 hover:bg-[#E04400] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+            className="font-mono-num flex w-full items-center justify-between rounded-[3px] bg-[#111214] px-3 py-2 text-[11.5px] font-bold tracking-[0.06em] text-[#F2F1EC] uppercase transition duration-150 hover:bg-[#FF4D00] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <span>{isAnalyzing ? "PARSING QUERY..." : "EXECUTE QUERY"}</span>
+            <span>{isAnalyzing ? "PARSING QUERY..." : "ANALYZE QUERY"}</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
 
@@ -196,27 +350,112 @@ export function ControlRail({
               <div className="font-mono-num flex items-center justify-between text-[9.5px] font-semibold tracking-[0.05em] uppercase">
                 <span className="text-[#111214]">
                   {parseNote.ai_status === "live"
-                    ? "QUERY PARSED · HYBRID ENGINE"
+                    ? "PARSED · LIVE AI"
                     : parseNote.ai_status === "fallback_error"
-                      ? "PARSED · DETERMINISTIC FALLBACK"
+                      ? "PARSED · FALLBACK ENGINE"
                       : "PARSED · LOCAL DETERMINISTIC"}
                 </span>
               </div>
               <p>{parseNote.reasoning}</p>
               {parseNote.parse_error && (
                 <div className="font-mono-num border-t border-[#D4D3CC] pt-1 text-[9.5px] text-[#B91C1C]">
-                  Fallback note: {parseNote.parse_error}
+                  Fallback: {parseNote.parse_error}
                 </div>
               )}
             </div>
           )}
         </section>
 
-        {/* 2-Column 6-Mode Subsystem / Objective Selector */}
+        {/* 3 Clean Priority Mode Buttons + Collapsible Advanced Weights */}
         <section className="space-y-2 border-t border-[#D4D3CC] pt-3.5">
           <div className="flex items-center justify-between">
             <span className="font-mono-num text-[10px] font-semibold tracking-[0.06em] text-[#57585C] uppercase">
-              Subsystem / Objective
+              Optimization Priority
+            </span>
+            <span className="font-mono-num text-[9.5px] font-semibold text-[#111214]">
+              Σ = 1.00
+            </span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1">
+            {(
+              [
+                { id: "performance", label: "Max Perf" },
+                { id: "balanced", label: "Balanced" },
+                { id: "low_cost", label: "Low Cost" },
+              ] as const
+            ).map((opt) => {
+              const active = activePriorityPreset === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() =>
+                    onWeightsChange({ ...PRIORITY_PRESET_WEIGHTS[opt.id] })
+                  }
+                  className={`font-mono-num rounded-[3px] border px-1.5 py-1.5 text-[10.5px] font-semibold transition active:scale-[0.97] ${
+                    active
+                      ? "border-[#FF4D00] bg-[#FF4D00] text-white"
+                      : "border-[#D4D3CC] bg-[#F7F6F2] text-[#111214] hover:border-[#111214]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setAdvancedWeightsOpen((o) => !o)}
+            className="font-mono-num flex w-full items-center justify-between pt-1 text-[10px] font-semibold tracking-[0.05em] text-[#57585C] uppercase hover:text-[#111214]"
+          >
+            <span>Advanced Weights</span>
+            {advancedWeightsOpen ? (
+              <ChevronUp className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" />
+            )}
+          </button>
+
+          {(advancedWeightsOpen || mode === "technical") && (
+            <div className="space-y-2.5 pt-1">
+              {weightRows.map((row) => (
+                <div key={row.key} className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-medium text-[#111214]">
+                      {row.label}
+                    </span>
+                    <span className="font-mono-num rounded-[2px] bg-[#111214] px-1.5 py-0.5 text-[10px] font-semibold text-[#F2F1EC]">
+                      {normW[row.key].toFixed(2)}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={Math.round((request.weights[row.key] ?? 0) * 100)}
+                    onChange={(e) => {
+                      const rawVal = Number(e.target.value) / 100;
+                      onWeightsChange({
+                        ...request.weights,
+                        [row.key]: rawVal,
+                      });
+                    }}
+                    className="console-slider w-full"
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* 2-Column Subsystem / Objective Selector */}
+        <section className="space-y-2 border-t border-[#D4D3CC] pt-3.5">
+          <div className="flex items-center justify-between">
+            <span className="font-mono-num text-[10px] font-semibold tracking-[0.06em] text-[#57585C] uppercase">
+              Objective Profile
             </span>
             <span className="font-mono-num text-[9.5px] text-[#8A8B8E]">
               06 MODES
@@ -231,7 +470,7 @@ export function ControlRail({
                   key={preset.id}
                   type="button"
                   onClick={() => onSelectProfile(preset.id)}
-                  className={`truncate rounded-[3px] border px-2.5 py-2 text-left text-[11.5px] font-medium transition duration-150 active:scale-[0.97] ${
+                  className={`truncate rounded-[3px] border px-2 py-1.5 text-left text-[11px] font-medium transition duration-150 active:scale-[0.97] ${
                     active
                       ? "border-[#111214] bg-[#111214] font-semibold text-[#F2F1EC]"
                       : "border-[#D4D3CC] bg-[#F7F6F2] text-[#57585C] hover:border-[#111214]/40 hover:text-[#111214]"
@@ -248,7 +487,7 @@ export function ControlRail({
             <button
               type="button"
               onClick={() => onSelectProfile("custom")}
-              className={`truncate rounded-[3px] border px-2.5 py-2 text-left text-[11.5px] font-medium transition duration-150 active:scale-[0.97] ${
+              className={`truncate rounded-[3px] border px-2 py-1.5 text-left text-[11px] font-medium transition duration-150 active:scale-[0.97] ${
                 request.profile_id === "custom"
                   ? "border-[#111214] bg-[#111214] font-semibold text-[#F2F1EC]"
                   : "border-[#D4D3CC] bg-[#F7F6F2] text-[#57585C] hover:border-[#111214]/40 hover:text-[#111214]"
@@ -259,7 +498,7 @@ export function ControlRail({
           </div>
         </section>
 
-        {/* Custom Structured Ashby Objective Formula (Technical mode or Custom profile) */}
+        {/* Structured Ashby Formula Builder (Tech Mode or Custom Profile) */}
         {(mode === "technical" || request.profile_id === "custom") && (
           <section className="space-y-2 border-t border-[#D4D3CC] pt-3.5">
             <div className="flex items-center justify-between gap-1">
@@ -363,60 +602,6 @@ export function ControlRail({
           </section>
         )}
 
-        {/* Hardware-Styled Calibrated TOPSIS Priority Weight Sliders */}
-        <section className="space-y-3 border-t border-[#D4D3CC] pt-3.5">
-          <div className="flex items-center justify-between">
-            <span className="font-mono-num text-[10px] font-semibold tracking-[0.06em] text-[#57585C] uppercase">
-              TOPSIS Priority Weights
-            </span>
-            <span className="font-mono-num text-[10.5px] font-bold text-[#111214]">
-              Σ = 1.00
-            </span>
-          </div>
-
-          <div className="space-y-3">
-            {weightRows.map((row) => (
-              <div key={row.key} className="space-y-1">
-                <div className="flex items-center justify-between text-[11.5px]">
-                  <span className="font-medium text-[#111214]">{row.label}</span>
-                  <span className="font-mono-num rounded-[2px] bg-[#111214] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#F2F1EC]">
-                    {normW[row.key].toFixed(2)}
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={5}
-                  value={Math.round((request.weights[row.key] ?? 0) * 100)}
-                  onChange={(e) => {
-                    const rawVal = Number(e.target.value) / 100;
-                    onWeightsChange({
-                      ...request.weights,
-                      [row.key]: rawVal,
-                    });
-                  }}
-                  className="console-slider w-full"
-                />
-                {/* Calibrated etched vertical ticks */}
-                <div
-                  className="flex justify-between px-0.5"
-                  aria-hidden="true"
-                >
-                  {Array.from({ length: 11 }).map((_, idx) => (
-                    <span
-                      key={idx}
-                      className={`block w-[1px] ${
-                        idx % 5 === 0 ? "h-1.5 bg-[#57585C]" : "h-1 bg-[#C0BFB7]"
-                      }`}
-                    />
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-
         {/* Collapsible Hard Constraints Accordion */}
         <section className="border-t border-[#D4D3CC] pt-3.5">
           <button
@@ -436,7 +621,7 @@ export function ControlRail({
 
           {constraintsOpen && (
             <div className="mt-2.5 space-y-2.5">
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-2 gap-1.5">
                 <ConstraintInput
                   label="MAX ₹/KG"
                   value={request.hard_constraints.max_cost_inr_per_kg}
@@ -445,16 +630,25 @@ export function ControlRail({
                   onChange={(v) => updateNum("max_cost_inr_per_kg", v)}
                 />
                 <ConstraintInput
-                  label="MIN °C"
+                  label="MIN TEMP (°C)"
                   value={request.hard_constraints.min_service_temp_c}
                   placeholder="Any"
                   onChange={(v) => updateNum("min_service_temp_c", v)}
                 />
                 <ConstraintInput
-                  label="MIN MPa"
+                  label="MIN σ_y (MPa)"
                   value={request.hard_constraints.min_yield_strength_mpa}
                   placeholder="Any"
                   onChange={(v) => updateNum("min_yield_strength_mpa", v)}
+                />
+                <ConstraintInput
+                  label="MIN σ_e (MS/m)"
+                  value={request.hard_constraints.min_electrical_conductivity_ms_m}
+                  placeholder="Any"
+                  step="1"
+                  onChange={(v) =>
+                    updateNum("min_electrical_conductivity_ms_m", v)
+                  }
                 />
               </div>
 
@@ -472,9 +666,9 @@ export function ControlRail({
                       !request.hard_constraints.require_non_conductive,
                   })
                 }
-                className="flex w-full items-center justify-between rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-2.5 py-2 text-[11.5px] font-medium text-[#111214] transition hover:border-[#111214]/40 active:scale-[0.99]"
+                className="flex w-full items-center justify-between rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-2.5 py-2 text-[11px] font-medium text-[#111214] transition hover:border-[#111214]/40 active:scale-[0.99]"
               >
-                <span>RF-Safe Dielectric Only</span>
+                <span>RF-Safe Non-Conductive</span>
                 <span
                   className={`inline-flex h-4 w-7 items-center rounded-[2px] border p-0.5 transition ${
                     request.hard_constraints.require_non_conductive
@@ -508,36 +702,12 @@ export function ControlRail({
                     onChange={(v) => updateNum("max_density_g_cm3", v)}
                   />
                   <ConstraintInput
-                    label="MIN σ_e (MS/m)"
-                    value={
-                      request.hard_constraints.min_electrical_conductivity_ms_m
-                    }
-                    placeholder="Any"
-                    step="1"
-                    onChange={(v) =>
-                      updateNum("min_electrical_conductivity_ms_m", v)
-                    }
-                  />
-                  <ConstraintInput
                     label="MIN k (W/m·K)"
-                    value={
-                      request.hard_constraints.min_thermal_conductivity_w_mk
-                    }
+                    value={request.hard_constraints.min_thermal_conductivity_w_mk}
                     placeholder="Any"
                     step="5"
                     onChange={(v) =>
                       updateNum("min_thermal_conductivity_w_mk", v)
-                    }
-                  />
-                  <ConstraintInput
-                    label="MIN K_Ic"
-                    value={
-                      request.hard_constraints.min_fracture_toughness_mpa_m05
-                    }
-                    placeholder="Any"
-                    step="0.5"
-                    onChange={(v) =>
-                      updateNum("min_fracture_toughness_mpa_m05", v)
                     }
                   />
                   <ConstraintInput
@@ -572,8 +742,8 @@ export function ControlRail({
       </div>
 
       {/* Console Hardware Status Footer */}
-      <div className="font-mono-num flex items-center justify-between border-t border-[#D4D3CC] bg-[#E2E1DA] px-4 py-2 text-[9.5px] font-semibold tracking-[0.05em] text-[#57585C] uppercase">
-        <span>SOLVER: EULER-BERNOULLI</span>
+      <div className="font-mono-num flex items-center justify-between border-t border-[#D4D3CC] bg-[#E2E1DA] px-3.5 py-2 text-[9.5px] font-semibold tracking-[0.05em] text-[#57585C] uppercase">
+        <span>SOLVER: 3D HEX8 FEA</span>
         <span className="text-[#111214]">READY</span>
       </div>
     </aside>

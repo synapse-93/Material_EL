@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import {
   CartesianGrid,
   ComposedChart,
@@ -63,7 +63,7 @@ const FAMILY_STYLE: Record<
   Ceramics: { fill: "#3F3F46", shapeLabel: "✕" },
 };
 
-export function AshbyParetoChart({
+export const AshbyParetoChart = memo(function AshbyParetoChart({
   ashby,
   ranked,
   paretoFrontier,
@@ -71,44 +71,48 @@ export function AshbyParetoChart({
 }: AshbyParetoChartProps) {
   const [xScale, setXScale] = useState<"linear" | "log">("linear");
 
-  const toPoint = (r: RankedMaterial): ScatterPoint => ({
-    id: r.material.id,
-    name: r.material.name,
-    category: r.material.category,
-    cost: r.material.cost_inr_per_kg,
-    ashby: Number(r.ashby_index.toFixed(3)),
-    rank: r.rank,
-    topsisScore: r.topsis_score,
-    isPareto: r.is_pareto_optimal,
-    density: r.material.density_g_cm3,
-    modulus: r.material.youngs_modulus_gpa,
-    yieldStrength: r.material.yield_strength_mpa,
-    maxTemp: r.material.max_service_temp_c,
-    kic: r.material.fracture_toughness_mpa_m05,
-    elongation: r.material.elongation_at_break_pct,
-    elecCond: r.material.electrical_conductivity_ms_m,
-    thermCond: r.material.thermal_conductivity_w_mk,
-    machinability: r.material.machinability_1_to_5,
-    conductive: r.material.is_electrically_conductive,
-  });
+  const { byFamily, paretoPoints, minCost, maxCost, maxAshby } = useMemo(() => {
+    const toPoint = (r: RankedMaterial): ScatterPoint => ({
+      id: r.material.id,
+      name: r.material.name,
+      category: r.material.category,
+      cost: r.material.cost_inr_per_kg,
+      ashby: Number(r.ashby_index.toFixed(3)),
+      rank: r.rank,
+      topsisScore: r.topsis_score,
+      isPareto: r.is_pareto_optimal,
+      density: r.material.density_g_cm3,
+      modulus: r.material.youngs_modulus_gpa,
+      yieldStrength: r.material.yield_strength_mpa,
+      maxTemp: r.material.max_service_temp_c,
+      kic: r.material.fracture_toughness_mpa_m05,
+      elongation: r.material.elongation_at_break_pct,
+      elecCond: r.material.electrical_conductivity_ms_m,
+      thermCond: r.material.thermal_conductivity_w_mk,
+      machinability: r.material.machinability_1_to_5,
+      conductive: r.material.is_electrically_conductive,
+    });
 
-  const byFamily: Record<MaterialCategory, ScatterPoint[]> = {
-    Composites: [],
-    Metals: [],
-    Polymers: [],
-    Cores: [],
-    Ceramics: [],
-  };
+    const fam: Record<MaterialCategory, ScatterPoint[]> = {
+      Composites: [],
+      Metals: [],
+      Polymers: [],
+      Cores: [],
+      Ceramics: [],
+    };
+    for (const r of ranked) {
+      fam[r.material.category].push(toPoint(r));
+    }
 
-  for (const r of ranked) {
-    byFamily[r.material.category].push(toPoint(r));
-  }
-
-  const paretoPoints = paretoFrontier.map(toPoint);
-  const costs = ranked.map((r) => r.material.cost_inr_per_kg);
-  const minCost = costs.length > 0 ? Math.min(...costs) : 200;
-  const maxCost = costs.length > 0 ? Math.max(...costs) : 10000;
-  const maxAshby = Math.max(1, ...ranked.map((r) => r.ashby_index));
+    const costs = ranked.map((r) => r.material.cost_inr_per_kg);
+    return {
+      byFamily: fam,
+      paretoPoints: paretoFrontier.map(toPoint),
+      minCost: costs.length > 0 ? Math.min(...costs) : 200,
+      maxCost: costs.length > 0 ? Math.max(...costs) : 10000,
+      maxAshby: Math.max(1, ...ranked.map((r) => r.ashby_index)),
+    };
+  }, [ranked, paretoFrontier]);
 
   const xDomain: [number, number] =
     xScale === "log"
@@ -375,7 +379,7 @@ export function AshbyParetoChart({
       )}
     </section>
   );
-}
+});
 
 interface TooltipProps {
   active?: boolean;

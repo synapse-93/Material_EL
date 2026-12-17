@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { ArrowRight, SlidersHorizontal } from "lucide-react";
 import {
-  runClosedFormFea,
+  scaleHex8Solution,
   type AshbyDescriptor,
-  type FeaGeometryMode,
   type HardConstraints,
+  type Hex8BaseSolution,
   type RankedMaterial,
   type RelaxationSuggestion,
 } from "../engine";
@@ -12,10 +12,10 @@ import {
 interface RankedShortlistTableProps {
   ranked: RankedMaterial[];
   ashby: AshbyDescriptor;
-  geometryMode: FeaGeometryMode;
+  baseSolution: Hex8BaseSolution | null;
+  meshVolumeCm3: number;
   appliedLoadN: number;
   operatingTempC: number;
-  wallThicknessMm: number;
   bayAId: string;
   bayBId: string;
   relaxationSuggestions: RelaxationSuggestion[];
@@ -28,13 +28,13 @@ interface RankedShortlistTableProps {
   onOpenDisqualified: () => void;
 }
 
-export function RankedShortlistTable({
+export const RankedShortlistTable = memo(function RankedShortlistTable({
   ranked,
   ashby,
-  geometryMode,
+  baseSolution,
+  meshVolumeCm3,
   appliedLoadN,
   operatingTempC,
-  wallThicknessMm,
   bayAId,
   bayBId,
   relaxationSuggestions,
@@ -54,11 +54,11 @@ export function RankedShortlistTable({
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2 border-b border-[#D4D3CC] pb-2.5">
         <div>
           <h2 className="font-display text-[14px] font-bold tracking-[0.02em] text-[#111214] uppercase">
-            TOPSIS Ranked Material Shortlist
+            Ranked Material Shortlist
           </h2>
           <p className="font-mono-num text-[10.5px] text-[#57585C]">
-            Click Bay A / Bay B to load any material directly into the 3D FEA
-            chamber · {visibleRows.length} of {ranked.length} shown
+            Load any candidate into Bay A or Bay B for live 3D Hex8 FEA ·{" "}
+            {visibleRows.length} of {ranked.length} shown
           </p>
         </div>
         {ranked.length > 6 && (
@@ -126,16 +126,17 @@ export function RankedShortlistTable({
           <table className="w-full border-collapse text-left">
             <thead>
               <tr className="border-b border-[#D4D3CC] font-mono-num text-[9.5px] font-semibold tracking-[0.06em] text-[#57585C] uppercase">
-                <th className="w-7 py-2 pr-1" aria-label="Compare" />
-                <th className="w-10 py-2 px-1">Rank</th>
+                <th className="w-6 py-2 pr-1" aria-label="Compare" />
+                <th className="w-9 py-2 px-1">Rank</th>
                 <th className="py-2 px-2">Material</th>
-                <th className="w-28 py-2 px-2">TOPSIS</th>
-                <th className="py-2 px-2 text-right">
-                  {ashby.unit_string.split(" ")[0]}
+                <th className="w-24 py-2 px-2">Match %</th>
+                <th className="py-2 px-2 text-right" title={ashby.formula_string}>
+                  Ashby
                 </th>
+                <th className="py-2 px-2 text-right">Mass (g)</th>
                 <th className="py-2 px-2 text-right">FoS</th>
-                <th className="py-2 px-2 text-right">₹/kg</th>
-                <th className="py-2 pl-2 text-right">Chamber / Data</th>
+                <th className="py-2 px-2 text-right">Cost</th>
+                <th className="py-2 pl-2 text-right">Test in Bay</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E2E1DA] text-[12px]">
@@ -145,15 +146,15 @@ export function RankedShortlistTable({
                 const disableCheck = !checked && compareIds.length >= 3;
                 const isBayA = bayAId === m.id;
                 const isBayB = bayBId === m.id;
+                const matchPct = Math.round(row.topsis_score * 100);
 
-                // Instant closed-form FoS readout at current bench load/temp
-                const quickFea = runClosedFormFea({
-                  material: m,
-                  geometry_mode: geometryMode,
-                  applied_load_n: appliedLoadN,
-                  operating_temp_c: operatingTempC,
-                  wall_thickness_mm: wallThicknessMm,
-                });
+                // Instant 60 FPS Hex8-scaled FoS & exact mesh mass
+                const scaled = baseSolution
+                  ? scaleHex8Solution(baseSolution, m, appliedLoadN, operatingTempC)
+                  : null;
+                const massG = scaled
+                  ? scaled.partMassG
+                  : meshVolumeCm3 * m.density_g_cm3;
 
                 return (
                   <tr
@@ -181,7 +182,7 @@ export function RankedShortlistTable({
                     </td>
 
                     <td className="py-2.5 px-2 align-middle">
-                      <div className="font-medium text-[#111214] leading-tight">
+                      <div className="font-medium leading-tight text-[#111214]">
                         {m.name}
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-1">
@@ -193,25 +194,22 @@ export function RankedShortlistTable({
                             PARETO
                           </span>
                         )}
-                        {!m.is_electrically_conductive && (
-                          <span className="font-mono-num rounded-[2px] border border-[#D4D3CC] bg-white px-1 py-0.2 text-[9px] text-[#57585C]">
-                            RF-OK
-                          </span>
-                        )}
                       </div>
                     </td>
 
                     <td className="py-2.5 px-2 align-middle">
                       <div className="font-mono-num text-[11.5px] font-semibold text-[#111214]">
-                        {row.topsis_score.toFixed(3)}
+                        {matchPct}%
                       </div>
                       <div className="mt-1 h-[3px] w-full overflow-hidden rounded-[1px] bg-[#D4D3CC]">
                         <div
                           className={
-                            row.rank === 1 ? "h-full bg-[#FF4D00]" : "h-full bg-[#111214]"
+                            row.rank === 1
+                              ? "h-full bg-[#FF4D00]"
+                              : "h-full bg-[#111214]"
                           }
                           style={{
-                            width: `${Math.max(5, Math.round(row.topsis_score * 100))}%`,
+                            width: `${Math.max(5, matchPct)}%`,
                           }}
                         />
                       </div>
@@ -221,18 +219,26 @@ export function RankedShortlistTable({
                       {row.ashby_index.toFixed(2)}
                     </td>
 
+                    <td className="font-mono-num py-2.5 px-2 text-right align-middle text-[11.5px] text-[#57585C]">
+                      {massG.toFixed(1)}
+                    </td>
+
                     <td className="font-mono-num py-2.5 px-2 text-right align-middle text-[11.5px] font-bold">
-                      <span
-                        className={
-                          quickFea.failure_mode !== "SAFE"
-                            ? "text-[#DC2626]"
-                            : quickFea.fos < 1.5
-                              ? "text-[#D97706]"
-                              : "text-[#059669]"
-                        }
-                      >
-                        {quickFea.fos >= 99 ? "99+" : quickFea.fos.toFixed(2)}
-                      </span>
+                      {scaled ? (
+                        <span
+                          className={
+                            scaled.failureMode !== "SAFE"
+                              ? "text-[#DC2626]"
+                              : scaled.fos < 1.5
+                                ? "text-[#D97706]"
+                                : "text-[#059669]"
+                          }
+                        >
+                          {scaled.fos >= 99 ? "99+" : scaled.fos.toFixed(2)}
+                        </span>
+                      ) : (
+                        <span className="text-[#8A8B8E]">…</span>
+                      )}
                     </td>
 
                     <td className="font-mono-num py-2.5 px-2 text-right align-middle text-[11.5px] text-[#111214]">
@@ -244,6 +250,7 @@ export function RankedShortlistTable({
                         <button
                           type="button"
                           onClick={() => onAssignBayA(m.id)}
+                          title="Test in Bay A"
                           className={`font-mono-num rounded-[2px] border px-1.5 py-0.5 text-[10px] font-semibold transition active:scale-95 ${
                             isBayA
                               ? "border-[#111214] bg-[#111214] text-[#F2F1EC]"
@@ -255,6 +262,7 @@ export function RankedShortlistTable({
                         <button
                           type="button"
                           onClick={() => onAssignBayB(m.id)}
+                          title="Test in Bay B"
                           className={`font-mono-num rounded-[2px] border px-1.5 py-0.5 text-[10px] font-semibold transition active:scale-95 ${
                             isBayB
                               ? "border-[#FF4D00] bg-[#FF4D00] text-white"
@@ -282,4 +290,4 @@ export function RankedShortlistTable({
       )}
     </section>
   );
-}
+});
