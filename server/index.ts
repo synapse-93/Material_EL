@@ -5,7 +5,7 @@ import {
   handleExplainTradeoffs,
   handleHealth,
   handleParseMission,
-} from "./handlers";
+} from "./handlers.js";
 
 const app = express();
 app.use(cors());

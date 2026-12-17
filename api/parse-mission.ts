@@ -1,4 +1,4 @@
-import { handleParseMission } from "../server/handlers";
+import { handleParseMission } from "../server/handlers.js";
 
 export async function POST(request: Request): Promise<Response> {
   let body: unknown = {};

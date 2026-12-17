@@ -14,7 +14,7 @@ import {
   type HardConstraints,
   type PredictionRequest,
   type ProfileId,
-} from "../src/engine";
+} from "../src/engine/index.js";
 
 const FALLBACK_LIVE_MODEL = "gemini-3.5-flash-lite";
 let cachedLiveModel: string | null = null;
