@@ -101,7 +101,7 @@ export const CadStressViewport = memo(function CadStressViewport({
     if (!container) return;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#0F1114");
+    scene.background = new THREE.Color("#050810");
 
     const width = Math.max(Math.round(container.clientWidth), 240);
     const height = Math.max(Math.round(container.clientHeight), 220);
@@ -133,7 +133,7 @@ export const CadStressViewport = memo(function CadStressViewport({
     scene.add(rimLight);
 
     // Precision drafting floor grid
-    const grid = new THREE.GridHelper(12, 24, 0x2d3440, 0x1a1e26);
+    const grid = new THREE.GridHelper(12, 24, 0x1e3a5f, 0x0f1a2d);
     grid.position.y = -1.65;
     scene.add(grid);
 
@@ -564,16 +564,16 @@ export const CadStressViewport = memo(function CadStressViewport({
       state.bcGroup.add(inst);
     }
 
-    // 3. Safety Orange 3D Load Target Pad + Directional Force Arrow (moves with deformed surface)
+    // 3. Signal Amber 3D Load Target Pad + Directional Force Arrow (moves with deformed surface)
     const [dx, dy, dz] = baseSol.loadArrowDir;
     const dir = new THREE.Vector3(dx, dy, dz).normalize();
     state.loadArrowDirVec.copy(dir);
 
     const padGeo = new THREE.SphereGeometry(0.095, 14, 12);
     const padMat = new THREE.MeshStandardMaterial({
-      color: 0xff4d00,
-      emissive: 0xff4d00,
-      emissiveIntensity: 0.65,
+      color: 0xf59e0b,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.7,
       roughness: 0.25,
     });
     const padMesh = new THREE.Mesh(padGeo, padMat);
@@ -581,7 +581,7 @@ export const CadStressViewport = memo(function CadStressViewport({
 
     const arrowLen = 0.92;
     const localOrigin = dir.clone().multiplyScalar(-arrowLen * 1.02);
-    const arrow = new THREE.ArrowHelper(dir, localOrigin, arrowLen, 0xff4d00, 0.26, 0.16);
+    const arrow = new THREE.ArrowHelper(dir, localOrigin, arrowLen, 0xf59e0b, 0.26, 0.16);
     state.loadVisualGroup.add(arrow);
 
     state.loadVisualGroup.position.set(lx * sc, ly * sc, lz * sc);
@@ -747,43 +747,43 @@ export const CadStressViewport = memo(function CadStressViewport({
       : "cursor-grab active:cursor-grabbing";
 
   return (
-    <div className="relative overflow-hidden rounded-[4px] border border-[#242830] bg-[#0F1114] text-[#F2F1EC]">
+    <div className="relative overflow-hidden rounded-[14px] border border-[rgba(148,179,224,0.16)] bg-[#050810] text-[#F1F5FB] shadow-[0_24px_60px_-28px_rgba(0,0,0,0.75)]">
       {/* Top-Left HUD: Bay ID + Verdict Stamp + Material Name */}
-      <div className="pointer-events-none absolute top-2.5 left-3 z-10 max-w-[66%] space-y-1">
+      <div className="pointer-events-none absolute top-3.5 left-4 z-10 max-w-[66%] space-y-1">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="font-mono-num rounded-[2px] bg-white/10 px-1.5 py-0.5 text-[9.5px] font-semibold tracking-[0.06em] text-[#D4D4D8] uppercase">
+          <span className="font-mono-num rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold tracking-[0.04em] text-[#CBD5E1] backdrop-blur-sm">
             {bayLabel}
           </span>
           <span
-            className={`font-mono-num rounded-[2px] border px-1.5 py-0.5 text-[9.5px] font-bold tracking-[0.05em] uppercase ${badge.cls}`}
+            className={`font-mono-num rounded-full border px-2 py-0.5 text-[10px] font-semibold tracking-[0.03em] backdrop-blur-sm ${badge.cls}`}
           >
             {badge.text}
           </span>
           {isSolving && (
-            <span className="font-mono-num animate-pulse rounded-[2px] bg-[#FF4D00] px-1.5 py-0.5 text-[9px] font-bold text-white uppercase">
-              HEX8 SOLVING...
+            <span className="font-mono-num animate-pulse rounded-full bg-[#22D3EE] px-2 py-0.5 text-[10px] font-bold text-[#04101D]">
+              Solving…
             </span>
           )}
         </div>
-        <div className="truncate text-[13px] font-semibold tracking-[-0.01em] text-white">
+        <div className="font-display truncate text-[15px] font-semibold tracking-[-0.01em] text-white">
           {material.name}
         </div>
       </div>
 
       {/* Top-Right HUD: Match Score % + E_eff + Reset Orbit */}
-      <div className="absolute top-2.5 right-3 z-10 flex items-center gap-2">
-        <div className="pointer-events-none text-right font-mono-num text-[10px] leading-tight text-[#A1A1AA]">
+      <div className="absolute top-3.5 right-4 z-10 flex items-center gap-2.5">
+        <div className="pointer-events-none text-right font-mono-num text-[10.5px] leading-snug text-[#94A3B8]">
           {matchScorePct !== undefined && (
             <div>
-              MATCH:{" "}
-              <span className="font-semibold text-white">
+              Match{" "}
+              <span className="font-semibold text-[#22D3EE]">
                 {matchScorePct.toFixed(0)}%
               </span>
             </div>
           )}
           <div>
-            E_eff:{" "}
-            <span className="text-[#E4E4E7]">
+            E_eff{" "}
+            <span className="text-[#E2E8F0]">
               {(evaluation?.effectiveModulusGpa ?? material.youngs_modulus_gpa).toFixed(1)}{" "}
               GPa
             </span>
@@ -793,27 +793,27 @@ export const CadStressViewport = memo(function CadStressViewport({
           type="button"
           onClick={handleResetView}
           title="Reset 3D camera"
-          className="flex h-6 w-6 items-center justify-center rounded-[2px] border border-white/15 bg-black/50 text-[#D4D4D8] transition hover:border-white/40 hover:text-white active:scale-95"
+          className="flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-black/50 text-[#CBD5E1] backdrop-blur-sm transition hover:border-[#22D3EE] hover:text-white active:scale-95"
         >
-          <RotateCcw className="h-3 w-3" />
+          <RotateCcw className="h-3.5 w-3.5" />
         </button>
       </div>
 
       {/* Pick-Mode Instruction Pill */}
       {pickMode !== "orbit" && (
-        <div className="pointer-events-none absolute top-14 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-[2px] border border-[#FF4D00] bg-[#0F1114]/90 px-2.5 py-1 font-mono-num text-[10px] font-bold text-[#FDBA74] uppercase">
+        <div className="pointer-events-none absolute top-16 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border border-[#22D3EE]/70 bg-[#050810]/90 px-3.5 py-1 text-[11px] font-semibold text-[#67E8F9] backdrop-blur-md">
           {pickMode === "support"
-            ? "CLICK 3D MESH TO PLACE FIXED SUPPORT (BLUE)"
-            : "CLICK 3D MESH TO PLACE LOAD VECTOR (ORANGE)"}
+            ? "Click anywhere on the 3D part to pin Fixed Support · Esc to cancel"
+            : "Click anywhere on the 3D part to place Load Point · Esc to cancel"}
         </div>
       )}
 
       {/* Critical Failure Alert Strip */}
       {evaluation && failureMode !== "SAFE" && pickMode === "orbit" && (
-        <div className="pointer-events-none absolute top-14 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-[2px] border border-[#EF4444]/80 bg-[#7F1D1D]/85 px-2.5 py-0.5 font-mono-num text-[10px] font-bold tracking-[0.04em] text-[#FEE2E2]">
+        <div className="pointer-events-none absolute top-16 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border border-[#F43F5E]/70 bg-[#4C0519]/90 px-3 py-1 font-mono-num text-[10.5px] font-semibold text-[#FDA4AF] backdrop-blur-md">
           {failureMode === "THERMAL_SOFTENING"
             ? `T_op (${evaluation.operatingTempC} °C) > T_max (${material.max_service_temp_c} °C)`
-            : `VON MISES EXCEEDED σ_y,eff (${evaluation.effectiveYieldMpa.toFixed(1)} MPa)`}
+            : `Von Mises exceeded σ_y,eff (${evaluation.effectiveYieldMpa.toFixed(1)} MPa)`}
         </div>
       )}
 
@@ -824,9 +824,9 @@ export const CadStressViewport = memo(function CadStressViewport({
       />
 
       {/* Bottom Live Hex8 Telemetry HUD Strip */}
-      <div className="grid grid-cols-5 divide-x divide-white/10 border-t border-white/10 bg-[#0A0C0F]/95 px-2 py-2 font-mono-num">
+      <div className="grid grid-cols-5 divide-x divide-white/10 border-t border-white/10 bg-[#080D17]/95 px-2 py-2.5 font-mono-num">
         <HudCell
-          label="σ_v MAX"
+          label="σ_v Max"
           value={evaluation ? `${evaluation.maxVonMisesMpa.toFixed(1)} MPa` : "—"}
           alert={
             Boolean(evaluation) &&
@@ -834,18 +834,18 @@ export const CadStressViewport = memo(function CadStressViewport({
           }
         />
         <HudCell
-          label="δ_MAX"
+          label="δ_max"
           value={
             evaluation ? `${evaluation.maxDisplacementMm.toFixed(2)} mm` : "—"
           }
           accent
         />
         <HudCell
-          label="PART MASS"
+          label="Part Mass"
           value={evaluation ? `${evaluation.partMassG.toFixed(1)} g` : "—"}
         />
         <HudCell
-          label="FoS"
+          label="Safety FoS"
           value={
             evaluation
               ? evaluation.fos >= 99
@@ -857,7 +857,7 @@ export const CadStressViewport = memo(function CadStressViewport({
           good={Boolean(evaluation) && evaluation!.fos >= 1.5}
         />
         <HudCell
-          label="YIELD LOAD"
+          label="Yield Load"
           value={
             evaluation
               ? evaluation.yieldLoadN >= 9999

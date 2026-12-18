@@ -1,27 +1,29 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AEROMAT // FEA Materials Lab — 3D Hex8 FEA & Material Selection</title>
+    <title>AeroMat — Computational Materials Selection & 3D FEA Studio</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap"
       rel="stylesheet"
     />
     <script>
       (function () {
         try {
-          var t = localStorage.getItem("aeromat-theme");
-          if (t === "dark" || (!t && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
+          var t = localStorage.getItem("aeromat-theme-v2");
+          if (t === "light") {
+            document.documentElement.classList.remove("dark");
+          } else {
             document.documentElement.classList.add("dark");
           }
         } catch (e) {}
       })();
     </script>
   </head>
-  <body class="antialiased selection:bg-[#FF4D00] selection:text-white">
+  <body class="antialiased selection:bg-[#22D3EE] selection:text-[#04101D]">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

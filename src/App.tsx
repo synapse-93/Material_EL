@@ -39,9 +39,11 @@ import {
 } from "./lib/api";
 import {
   TopInstrumentHeader,
+  type StudioTab,
   type VivaPresetId,
 } from "./components/TopInstrumentHeader";
-import { ControlRail, type WorkbenchMode } from "./components/ControlRail";
+import { ControlRail } from "./components/ControlRail";
+import { LandingPage } from "./components/LandingPage";
 import { StressLabSection } from "./components/StressLabSection";
 import { StatusStrip } from "./components/StatusStrip";
 import { RankedShortlistTable } from "./components/RankedShortlistTable";
@@ -78,7 +80,7 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
     try {
-      localStorage.setItem("aeromat-theme", theme);
+      localStorage.setItem("aeromat-theme-v2", theme);
     } catch {
       // ignore storage quota errors
     }
@@ -88,7 +90,8 @@ export default function App() {
     setTheme((prev) => (prev === "dark" ? "light" : "dark"));
   }, []);
 
-  const [mode, setMode] = useState<WorkbenchMode>("simple");
+  const [activeView, setActiveView] = useState<"landing" | "studio">("landing");
+  const [studioTab, setStudioTab] = useState<StudioTab>("simulation");
   const [activePreset, setActivePreset] = useState<VivaPresetId | null>(
     "rotor_arm_demo"
   );
@@ -445,19 +448,25 @@ export default function App() {
       case "water_pipe_demo":
         setRequest(
           buildCustomRequest({
-            objective_label: "Pressurized Cold/Warm Water Pipe",
+            objective_label: "Pressurized Water Pipe",
             suggested_geometry: "pressurized_pipe",
-            ashby_formula: { preset_id: "specific_strength" },
+            ashby_formula: {
+              numerator: "yield_strength_mpa",
+              numerator_exp: 1,
+              denominator: "cost_inr_per_kg",
+              denominator_exp: 1,
+              label: "Hoop Strength per Rupee (σ_y / C)",
+            },
             hard_constraints: {
               max_cost_inr_per_kg: 1200,
-              min_service_temp_c: 55,
-              min_yield_strength_mpa: 40,
+              min_yield_strength_mpa: 35,
+              min_ductility_pct: 5,
             },
             weights: {
               ashby: 0.4,
-              cost: 0.35,
-              thermal: 0.1,
-              machinability: 0.15,
+              cost: 0.45,
+              thermal: 0.05,
+              machinability: 0.1,
               strength: 0,
             },
           })
@@ -466,8 +475,8 @@ export default function App() {
           "Pressurized water pipe under internal hoop pressure, budget-friendly and corrosion-safe"
         );
         applyBuiltInGeometry("pressurized_pipe", 180);
-        setBayAOverrideId("al_6061_t6");
-        setBayBId("pvc_sch40_rigid");
+        setBayAOverrideId("pvc_sch40_rigid");
+        setBayBId("al_6061_t6");
         setAppliedLoadN(520);
         setOperatingTempC(45);
         setDeformationScale(12);
@@ -676,12 +685,47 @@ export default function App() {
     window.print();
   };
 
+  const handleLaunchQueryFromLanding = (q: string) => {
+    setQueryText(q);
+    setActiveView("studio");
+    setStudioTab("rankings");
+    void handleAnalyzeQuery(q);
+  };
+
+  const handleLaunchPresetFromLanding = (presetId: VivaPresetId) => {
+    handleSelectVivaPreset(presetId);
+    setActiveView("studio");
+    setStudioTab("simulation");
+  };
+
+  const handleUploadFromLanding = async (file: File) => {
+    setActiveView("studio");
+    setStudioTab("simulation");
+    await handleUploadFile(file);
+  };
+
+  if (activeView === "landing") {
+    return (
+      <LandingPage
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+        onEnterStudio={() => setActiveView("studio")}
+        onLaunchQuery={handleLaunchQueryFromLanding}
+        onLaunchPreset={handleLaunchPresetFromLanding}
+        onUploadAndLaunch={handleUploadFromLanding}
+      />
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-[#F2F1EC] text-[#111214] transition-colors dark:bg-[#0C0E11] dark:text-[#F3F4F6]">
-      {/* Top 52px Tactile Instrument Header */}
+    <div className="studio-backdrop min-h-screen text-[var(--ink-primary)] transition-colors">
+      {/* Minimal 56px Studio Header */}
       <TopInstrumentHeader
-        activePresetId={activePreset}
-        onSelectPreset={handleSelectVivaPreset}
+        studioTab={studioTab}
+        onChangeStudioTab={setStudioTab}
+        passingCount={prediction.ok ? prediction.audit_trace.passing_count : 0}
+        totalCount={CATALOG.length}
+        onGoHome={() => setActiveView("landing")}
         onUploadFile={handleUploadFile}
         onExportStl={handleExportStl}
         onPrintDossier={handlePrintDossier}
@@ -690,11 +734,12 @@ export default function App() {
         onToggleTheme={handleToggleTheme}
       />
 
-      {/* Main 2-Column Aerospace Test-Rig Workspace */}
-      <div className="no-print flex flex-col lg:flex-row">
+      {/* Full-Width Spatial Engineering Studio */}
+      <main className="no-print mx-auto max-w-[1520px] space-y-4 px-4 py-5 lg:px-6 lg:py-6">
+        {/* Full-Width Mission Command Bar + Collapsible Filters & Weights + Top 3 Ribbon */}
         <ControlRail
-          mode={mode}
-          onModeChange={setMode}
+          activePresetId={activePreset}
+          onSelectPreset={handleSelectVivaPreset}
           request={request}
           onSelectProfile={handleSelectProfile}
           onConstraintsChange={handleConstraintsChange}
@@ -706,140 +751,172 @@ export default function App() {
           isAnalyzing={isAnalyzing}
           parseNote={parseNote}
           onResetProfile={handleResetProfile}
+          top3={prediction.ok ? prediction.ranked.slice(0, 3) : []}
+          bayAId={bayAMaterial.id}
+          bayBId={bayBMaterial.id}
+          onAssignBayA={(id) => {
+            setBayAOverrideId(id);
+            setStudioTab("simulation");
+          }}
+          onAssignBayB={(id) => {
+            setBayBId(id);
+            setStudioTab("simulation");
+          }}
+          activeConstraintsSummary={
+            prediction.ok ? prediction.audit_trace.active_constraints_summary : []
+          }
         />
 
-        <main className="drafting-dot-grid min-w-0 flex-1 px-4 py-5 lg:px-6 lg:py-6">
-          {!prediction.ok ? (
-            <div className="rounded-[4px] border border-[#FF4D00] bg-[#FFF7F4] p-5">
-              <h2 className="text-[14px] font-bold text-[#111214]">
-                Validation Error in Prediction Request
-              </h2>
-              <ul className="font-mono-num mt-2 space-y-1 text-[12px] text-[#57585C]">
-                {prediction.validation_errors.map((e, idx) => (
-                  <li key={idx}>
-                    {e.path}: {e.message}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : (
-            <div className="mx-auto max-w-[1400px] space-y-5">
-              {/* HERO SECTION 1: 3D Hex8 Voxel FEA & Virtual UTM Lab */}
-              <StressLabSection
-                meshAsset={meshAsset}
-                onSelectBuiltInGeometry={(id) => applyBuiltInGeometry(id)}
-                onUploadFile={handleUploadFile}
-                uploadError={uploadError}
-                partLengthMm={partLengthMm}
-                onPartLengthChange={handlePartLengthChange}
-                resolution={resolution}
-                onResolutionChange={setResolution}
-                boundaryConditions={boundaryConditions}
-                onBoundaryConditionsChange={setBoundaryConditions}
-                onResetBoundaryConditions={() =>
-                  setBoundaryConditions(defaultBcForAsset(meshAsset))
-                }
-                bayAMaterial={bayAMaterial}
-                bayBMaterial={bayBMaterial}
-                evalBayA={evalBayA}
-                evalBayB={evalBayB}
-                analyticalBayA={analyticalBayA}
-                analyticalBayB={analyticalBayB}
-                isSolvingFea={isSolvingFea}
-                bayAMatchPct={bayAMatchPct}
-                bayBMatchPct={bayBMatchPct}
-                catalog={CATALOG}
-                onSelectBayA={(id) => setBayAOverrideId(id)}
-                onSelectBayB={(id) => setBayBId(id)}
-                appliedLoadN={appliedLoadN}
-                onLoadChange={handleManualLoadChange}
-                operatingTempC={operatingTempC}
-                onTempChange={setOperatingTempC}
-                deformationScale={deformationScale}
-                onDeformationScaleChange={setDeformationScale}
-                isRunningDestructiveTest={isRunningDestructiveTest}
-                onToggleDestructiveTest={handleToggleDestructiveTest}
-              />
-
-              {/* Compact Deterministic Status Strip */}
-              <StatusStrip
-                trace={prediction.audit_trace}
-                compareCount={validCompareIds.length}
-                onOpenDisqualified={() => setDrawerTab("disqualified")}
-                onOpenCompare={() => setDrawerTab("compare")}
-                onOpenCategoryLeaders={() => setDrawerTab("leaders")}
-              />
-
-              {/* Out-of-Scope Physics Guardrail Banner */}
-              {domainWarning && (
-                <div className="rounded-[4px] border border-[#FF4D00] bg-[#FFF7F4] px-4 py-3 text-[12px] leading-[1.5] text-[#111214] dark:bg-[#FF4D00]/10 dark:text-[#F3F4F6]">
-                  <div className="font-mono-num mb-0.5 text-[10px] font-bold tracking-[0.06em] text-[#FF4D00] uppercase">
-                    Domain Scope Warning
-                  </div>
-                  {domainWarning}
-                </div>
-              )}
-
-              {/* SECTION 2: Ranked Shortlist & 2D Ashby/Pareto Trade-Off Map */}
-              <div className="grid grid-cols-1 gap-4 2xl:grid-cols-12">
-                <div className="2xl:col-span-7">
-                  <RankedShortlistTable
-                    ranked={prediction.ranked}
-                    ashby={prediction.ashby}
-                    baseSolution={baseSolA}
-                    meshVolumeCm3={meshAsset.volumeCm3}
-                    appliedLoadN={deferredLoadN}
-                    operatingTempC={deferredTempC}
-                    bayAId={bayAMaterial.id}
-                    bayBId={bayBMaterial.id}
-                    relaxationSuggestions={prediction.relaxation_suggestions}
-                    compareIds={validCompareIds}
-                    onToggleCompare={handleToggleCompare}
-                    onInspectMaterial={handleInspectMaterial}
-                    onAssignBayA={setBayAOverrideId}
-                    onAssignBayB={setBayBId}
-                    onApplyRelaxation={handleApplyRelaxation}
-                    onOpenDisqualified={() => setDrawerTab("disqualified")}
-                  />
-                </div>
-                <div className="2xl:col-span-5">
-                  <AshbyParetoChart
-                    ashby={prediction.ashby}
-                    ranked={prediction.ranked}
-                    paretoFrontier={prediction.pareto_frontier}
-                    onSelectMaterial={handleInspectMaterial}
-                    isDark={theme === "dark"}
-                  />
-                </div>
+        {!prediction.ok ? (
+          <div className="rounded-[14px] border border-[var(--signal-rose)]/50 bg-[var(--signal-rose)]/10 p-5">
+            <h2 className="font-display text-[15px] font-bold text-[var(--ink-primary)]">
+              Validation Error in Prediction Request
+            </h2>
+            <ul className="font-mono-num mt-2 space-y-1 text-[12px] text-[var(--ink-secondary)]">
+              {prediction.validation_errors.map((e, idx) => (
+                <li key={idx}>
+                  {e.path}: {e.message}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {/* Out-of-Scope Physics Guardrail Banner */}
+            {domainWarning && (
+              <div className="rounded-[12px] border border-[var(--signal-amber)]/45 bg-[var(--signal-amber)]/10 px-4 py-3 text-[13px] leading-[1.55] text-[var(--ink-primary)]">
+                <span className="font-semibold text-[var(--signal-amber)]">
+                  Domain Scope Notice:{" "}
+                </span>
+                {domainWarning}
               </div>
+            )}
 
-              {/* SECTION 3: Grounded Engineering Briefing */}
-              <GroundedBriefing
-                trace={prediction.audit_trace}
-                briefing={briefing}
-                isLoading={isLoadingBriefing}
-                onRefresh={triggerBriefing}
-              />
+            {/* WORKSPACE TAB 1: 3D Stress & Break-Test Chamber */}
+            {studioTab === "simulation" && (
+              <>
+                <StressLabSection
+                  meshAsset={meshAsset}
+                  onSelectBuiltInGeometry={(id) => applyBuiltInGeometry(id)}
+                  onUploadFile={handleUploadFile}
+                  uploadError={uploadError}
+                  partLengthMm={partLengthMm}
+                  onPartLengthChange={handlePartLengthChange}
+                  resolution={resolution}
+                  onResolutionChange={setResolution}
+                  boundaryConditions={boundaryConditions}
+                  onBoundaryConditionsChange={setBoundaryConditions}
+                  onResetBoundaryConditions={() =>
+                    setBoundaryConditions(defaultBcForAsset(meshAsset))
+                  }
+                  bayAMaterial={bayAMaterial}
+                  bayBMaterial={bayBMaterial}
+                  evalBayA={evalBayA}
+                  evalBayB={evalBayB}
+                  analyticalBayA={analyticalBayA}
+                  analyticalBayB={analyticalBayB}
+                  isSolvingFea={isSolvingFea}
+                  bayAMatchPct={bayAMatchPct}
+                  bayBMatchPct={bayBMatchPct}
+                  catalog={CATALOG}
+                  onSelectBayA={(id) => setBayAOverrideId(id)}
+                  onSelectBayB={(id) => setBayBId(id)}
+                  appliedLoadN={appliedLoadN}
+                  onLoadChange={handleManualLoadChange}
+                  operatingTempC={operatingTempC}
+                  onTempChange={setOperatingTempC}
+                  deformationScale={deformationScale}
+                  onDeformationScaleChange={setDeformationScale}
+                  isRunningDestructiveTest={isRunningDestructiveTest}
+                  onToggleDestructiveTest={handleToggleDestructiveTest}
+                />
 
-              {/* Shared Slide-Over Inspection Drawer */}
-              <SlideOverDrawer
-                openTab={drawerTab}
-                onChangeTab={setDrawerTab}
-                onClose={() => setDrawerTab(null)}
-                trace={prediction.audit_trace}
-                ashby={prediction.ashby}
-                disqualified={prediction.disqualified}
-                ranked={prediction.ranked}
-                compareIds={validCompareIds}
-                onToggleCompare={handleToggleCompare}
-                categoryLeaders={prediction.category_leaders}
-                inspectedMaterialId={inspectedId}
-                catalog={CATALOG}
-              />
-            </div>
-          )}
-        </main>
-      </div>
+                <StatusStrip
+                  trace={prediction.audit_trace}
+                  compareCount={validCompareIds.length}
+                  onOpenDisqualified={() => setDrawerTab("disqualified")}
+                  onOpenCompare={() => setDrawerTab("compare")}
+                  onOpenCategoryLeaders={() => setDrawerTab("leaders")}
+                />
+              </>
+            )}
+
+            {/* WORKSPACE TAB 2: Ranked Shortlist, 2D Pareto Map & Grounded Briefing */}
+            {studioTab === "rankings" && (
+              <>
+                <StatusStrip
+                  trace={prediction.audit_trace}
+                  compareCount={validCompareIds.length}
+                  onOpenDisqualified={() => setDrawerTab("disqualified")}
+                  onOpenCompare={() => setDrawerTab("compare")}
+                  onOpenCategoryLeaders={() => setDrawerTab("leaders")}
+                />
+
+                <div className="grid grid-cols-1 gap-4 2xl:grid-cols-12">
+                  <div className="2xl:col-span-7">
+                    <RankedShortlistTable
+                      ranked={prediction.ranked}
+                      ashby={prediction.ashby}
+                      baseSolution={baseSolA}
+                      meshVolumeCm3={meshAsset.volumeCm3}
+                      appliedLoadN={deferredLoadN}
+                      operatingTempC={deferredTempC}
+                      bayAId={bayAMaterial.id}
+                      bayBId={bayBMaterial.id}
+                      relaxationSuggestions={prediction.relaxation_suggestions}
+                      compareIds={validCompareIds}
+                      onToggleCompare={handleToggleCompare}
+                      onInspectMaterial={handleInspectMaterial}
+                      onAssignBayA={(id) => {
+                        setBayAOverrideId(id);
+                        setStudioTab("simulation");
+                      }}
+                      onAssignBayB={(id) => {
+                        setBayBId(id);
+                        setStudioTab("simulation");
+                      }}
+                      onApplyRelaxation={handleApplyRelaxation}
+                      onOpenDisqualified={() => setDrawerTab("disqualified")}
+                    />
+                  </div>
+                  <div className="2xl:col-span-5">
+                    <AshbyParetoChart
+                      ashby={prediction.ashby}
+                      ranked={prediction.ranked}
+                      paretoFrontier={prediction.pareto_frontier}
+                      onSelectMaterial={handleInspectMaterial}
+                      isDark={theme === "dark"}
+                    />
+                  </div>
+                </div>
+
+                <GroundedBriefing
+                  trace={prediction.audit_trace}
+                  briefing={briefing}
+                  isLoading={isLoadingBriefing}
+                  onRefresh={triggerBriefing}
+                />
+              </>
+            )}
+
+            {/* Shared Slide-Over Inspection Drawer */}
+            <SlideOverDrawer
+              openTab={drawerTab}
+              onChangeTab={setDrawerTab}
+              onClose={() => setDrawerTab(null)}
+              trace={prediction.audit_trace}
+              ashby={prediction.ashby}
+              disqualified={prediction.disqualified}
+              ranked={prediction.ranked}
+              compareIds={validCompareIds}
+              onToggleCompare={handleToggleCompare}
+              categoryLeaders={prediction.category_leaders}
+              inspectedMaterialId={inspectedId}
+              catalog={CATALOG}
+            />
+          </div>
+        )}
+      </main>
 
       {/* Dedicated Clean 1-Page Print Lab Validation Report (@media print) */}
       {prediction.ok && (

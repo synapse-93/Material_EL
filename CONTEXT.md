@@ -15,14 +15,15 @@
 - **AI API Boundary (`server/handlers.ts`, `server/index.ts`, `api/*.ts`)**:
   - Shared framework-agnostic handlers (`handleHealth`, `handleParseMission`, `handleExplainTradeoffs`) decoupled from browser-only Three.js/Worker modules (imports only `src/engine/schema.js`), powering both local Express (`server/index.ts`) and native Vercel Serverless Functions (`api/*.ts`).
   - Upgraded Gemini 3.5 (`gemini-3.5-flash-lite`) first-principles Ashby prompting with `allowed_categories` screening, cost-normalized indices ($M = \sigma_y / C$) for budget/stationary queries vs. mass-normalized indices for weight-critical queries, and sharper trade-off explanations.
-- **Tactile Aerospace Instrument UI (`src/components/`, `src/App.tsx`, `src/index.css`)**:
-  - Light + Dark Mode (`#F2F1EC` anodized stone / `#0C0E11` matte obsidian) with Sun/Moon header toggle, `localStorage` persistence, and zero-flash pre-paint init in `index.html`.
-  - Uniform control heights (`h-8` header, `h-7` toolbars), orange-filled hardware sliders with fixed-width `tabular-nums` readouts, and full dark-mode parity across all sections and drawers.
-  - Hardened 3D Hex8 simulation & BC placement: undeformed-triangle raycast picking (immune to 25× deformation), live 3D cyan/orange hover target marker, deformed-vertex-locked load pad + force arrow + failure beacon, `Place Load` works anywhere even on `pressurized_pipe` (auto-switches from `internal_pressure` to point load), and nearest-node fallback preventing jump-to-opposite-end glitches.
+- **Obsidian Photonics / Porcelain Ice Full Redesign (`src/components/`, `src/App.tsx`, `src/index.css`, `index.html`)**:
+  - Replaced the old beige/safety-orange sidebar layout with a completely new **Obsidian Photonics** dark-first palette (`#060911` sapphire void, `#0C1220` slate surfaces, `#22D3EE` electric cyan primary accent, `#F59E0B` amber Pareto/load signal, `#10B981`/`#F43F5E` safety semantics) plus **Porcelain Ice** light mode (`#F4F7FB` + `#0284C7` cobalt) and `Outfit` + italic `Instrument Serif` + `Inter` + `JetBrains Mono` typography.
+  - Added full-bleed interactive **Landing Page** (`LandingPage.tsx` + `HeroShowcaseCanvas.tsx`) featuring a live mouse-parallax 3D WebGL Von Mises torus-knot stress manifold, direct hero AI prompt bar, 4 clickable structural duel launchers, direct `.STL/.OBJ` upload, and clean architectural ledger.
+  - Redesigned Studio UX with zero redundant controls: minimal 56px header with `3D Stress Lab` | `Rankings & Pareto` workspace switcher, single `Upload 3D Mesh` button, full-width `Mission Command Bar` + collapsible 3-column `Filters & Weights` panel + live Top-3 Winners Ribbon, enlarged 3D Hex8 FEA chambers (`380px`/`460px`), unified CAD dock, and clean re-themed Shortlist, Pareto Map, Briefing, and SlideOverDrawer.
 - **Verification**: All 17 automated tests in `scripts/test-engine.ts` pass; live Gemini 3.5 test ranks PVC Schedule 40 #1 ($C_i = 0.936$, $M = \sigma_y / C$) for budget water pipe; `tsc --noEmit && vite build` exits `0`.
 
 ## Key Decisions
 - Kept pure React + Vite + TypeScript + Express + Vanilla Three.js (no Next.js, no database, no `@react-three/fiber`).
+- Replaced the beige/orange test-rig theme and permanent 300px sidebar with the Obsidian Photonics / Porcelain Ice spatial studio + dedicated interactive Landing Page.
 - Decoupled Vercel `api/*.ts` -> `server/handlers.ts` -> `src/engine/schema.js` (pure Zod + `@google/genai` only) for clean Node.js ESM execution on Vercel.
 - Restricted `vite.config.ts` `manualChunks` to standalone `three` only to prevent Rollup circular chunk initialization crashes with React/Recharts in production.
 
@@ -30,4 +31,4 @@
 - None blocking. Live Gemini 3.5 API verified working both locally and on Vercel (`material-el.vercel.app`).
 
 ## Exact Next Step
-- Push latest Gemini 3.5 general-ranking + 3D Place Support / Place Load fixes to `origin/main` for Vercel auto-deploy.
+- Ready to test live on `https://material-el.vercel.app` (pushed to `origin/main`) or locally via `npm run dev`.

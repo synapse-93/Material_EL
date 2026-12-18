@@ -95,20 +95,20 @@ export function SlideOverDrawer({
       <div
         role="dialog"
         aria-modal="true"
-        className={`drawer-panel relative z-10 flex h-full w-full flex-col border-l border-[#D4D3CC] bg-[#F7F6F2] text-[#111214] dark:border-[#282E38] dark:bg-[#13161B] dark:text-[#F3F4F6] ${
-          isWide ? "max-w-[740px]" : "max-w-[620px]"
+        className={`drawer-panel relative z-10 flex h-full w-full flex-col border-l border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-primary)] ${
+          isWide ? "max-w-[760px]" : "max-w-[640px]"
         }`}
       >
         {/* Top Drawer Navigation Bar */}
-        <div className="flex items-center justify-between gap-3 border-b border-[#E4E4E7] px-6 py-4 dark:border-[#282E38]">
-          <div className="inline-flex rounded-[4px] border border-[#E4E4E7] bg-[#F7F7F8] p-0.5 text-[12px] dark:border-[#282E38] dark:bg-[#0F1217]">
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-6 py-4">
+          <div className="inline-flex rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5 text-[12px]">
             <button
               type="button"
               onClick={() => onChangeTab("disqualified")}
-              className={`rounded-[3px] px-3 py-1.5 font-medium transition ${
+              className={`rounded-full px-3 py-1 font-medium transition ${
                 openTab === "disqualified"
-                  ? "bg-white text-[#0A0A0A] shadow-[0_1px_2px_rgba(0,0,0,0.06)] dark:bg-[#FF4D00] dark:text-white"
-                  : "text-[#52525B] hover:text-[#0A0A0A] dark:text-[#9AA0AB] dark:hover:text-[#F3F4F6]"
+                  ? "bg-[var(--accent)] font-semibold text-[var(--accent-ink)]"
+                  : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
               }`}
             >
               Disqualified ({disqualified.length})
@@ -116,10 +116,10 @@ export function SlideOverDrawer({
             <button
               type="button"
               onClick={() => onChangeTab("compare")}
-              className={`rounded-[3px] px-3 py-1.5 font-medium transition ${
+              className={`rounded-full px-3 py-1 font-medium transition ${
                 openTab === "compare"
-                  ? "bg-white text-[#0A0A0A] shadow-[0_1px_2px_rgba(0,0,0,0.06)] dark:bg-[#FF4D00] dark:text-white"
-                  : "text-[#52525B] hover:text-[#0A0A0A] dark:text-[#9AA0AB] dark:hover:text-[#F3F4F6]"
+                  ? "bg-[var(--accent)] font-semibold text-[var(--accent-ink)]"
+                  : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
               }`}
             >
               Compare ({effectiveCompareRows.length})
@@ -127,16 +127,16 @@ export function SlideOverDrawer({
             <button
               type="button"
               onClick={() => onChangeTab("leaders")}
-              className={`rounded-[3px] px-3 py-1.5 font-medium transition ${
+              className={`rounded-full px-3 py-1 font-medium transition ${
                 openTab === "leaders"
-                  ? "bg-white text-[#0A0A0A] shadow-[0_1px_2px_rgba(0,0,0,0.06)] dark:bg-[#FF4D00] dark:text-white"
-                  : "text-[#52525B] hover:text-[#0A0A0A] dark:text-[#9AA0AB] dark:hover:text-[#F3F4F6]"
+                  ? "bg-[var(--accent)] font-semibold text-[var(--accent-ink)]"
+                  : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
               }`}
             >
               Category Leaders
             </button>
             {openTab === "inspect" && (
-              <span className="rounded-[3px] bg-white px-3 py-1.5 font-medium text-[#0A0A0A] shadow-[0_1px_2px_rgba(0,0,0,0.06)] dark:bg-[#FF4D00] dark:text-white">
+              <span className="rounded-full bg-[var(--accent)] px-3 py-1 font-semibold text-[var(--accent-ink)]">
                 Datasheet
               </span>
             )}
@@ -146,7 +146,7 @@ export function SlideOverDrawer({
             type="button"
             onClick={onClose}
             aria-label="Close drawer"
-            className="flex h-8 w-8 items-center justify-center rounded-[4px] border border-[#E4E4E7] text-[#52525B] transition hover:border-[#0A0A0A] hover:text-[#0A0A0A] dark:border-[#282E38] dark:text-[#9AA0AB] dark:hover:border-[#FF4D00] dark:hover:text-[#F3F4F6]"
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-hairline)] text-[var(--ink-secondary)] transition hover:border-[var(--accent)] hover:text-[var(--ink-primary)]"
           >
             <X className="h-4 w-4" />
           </button>

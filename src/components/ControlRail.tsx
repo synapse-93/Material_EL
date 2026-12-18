@@ -6,6 +6,8 @@ import {
   Mic,
   MicOff,
   RotateCcw,
+  SlidersHorizontal,
+  Sparkles,
 } from "lucide-react";
 import {
   COMPONENT_PRESETS,
@@ -20,7 +22,9 @@ import {
   type PredictionRequest,
   type PriorityWeights,
   type ProfileId,
+  type RankedMaterial,
 } from "../engine";
+import { VIVA_DEMO_PRESETS, type VivaPresetId } from "./TopInstrumentHeader";
 
 export type WorkbenchMode = "simple" | "technical";
 export type PriorityPresetMode = "performance" | "balanced" | "low_cost";
@@ -68,7 +72,6 @@ const PROCESS_OPTIONS = [
   "Wire Extrusion",
 ];
 
-// Minimal ambient typings for Web Speech API (Chrome/Edge)
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
 }
@@ -100,8 +103,8 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
 }
 
 interface ControlRailProps {
-  mode: WorkbenchMode;
-  onModeChange: (mode: WorkbenchMode) => void;
+  activePresetId: VivaPresetId | null;
+  onSelectPreset: (presetId: VivaPresetId) => void;
   request: PredictionRequest;
   onSelectProfile: (profileId: ProfileId) => void;
   onConstraintsChange: (next: HardConstraints) => void;
@@ -119,11 +122,17 @@ interface ControlRailProps {
     model_used?: string;
   } | null;
   onResetProfile: () => void;
+  top3: RankedMaterial[];
+  bayAId: string;
+  bayBId: string;
+  onAssignBayA: (id: string) => void;
+  onAssignBayB: (id: string) => void;
+  activeConstraintsSummary: string[];
 }
 
 export function ControlRail({
-  mode,
-  onModeChange,
+  activePresetId,
+  onSelectPreset,
   request,
   onSelectProfile,
   onConstraintsChange,
@@ -135,9 +144,14 @@ export function ControlRail({
   isAnalyzing,
   parseNote,
   onResetProfile,
+  top3,
+  bayAId,
+  bayBId,
+  onAssignBayA,
+  onAssignBayB,
+  activeConstraintsSummary,
 }: ControlRailProps) {
-  const [constraintsOpen, setConstraintsOpen] = useState(true);
-  const [advancedWeightsOpen, setAdvancedWeightsOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const speechSupported = getSpeechRecognitionCtor() !== null;
@@ -151,7 +165,6 @@ export function ControlRail({
   const normW = normalizeWeights(request.weights);
   const resolvedExpr = resolveAshbyExpression(request.ashby_formula);
 
-  // Determine which of the 3 clean priority presets best matches active weights
   const activePriorityPreset: PriorityPresetMode | null = (() => {
     for (const key of ["performance", "balanced", "low_cost"] as const) {
       const target = PRIORITY_PRESET_WEIGHTS[key];
@@ -235,425 +248,426 @@ export function ControlRail({
   ];
 
   return (
-    <aside className="no-print flex flex-col border-b border-[#D4D3CC] bg-[#EAE9E3] transition-colors dark:border-[#282E38] dark:bg-[#13161B] lg:sticky lg:top-[54px] lg:h-[calc(100vh-54px)] lg:w-[304px] lg:shrink-0 lg:border-r lg:border-b-0">
-      <div className="flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-3.5 py-4">
-        {/* Console Title + Simple/Technical Switch */}
-        <div className="flex items-center justify-between gap-2 border-b border-[#D4D3CC] pb-3 dark:border-[#282E38]">
-          <div>
-            <div className="font-display text-[12px] font-bold tracking-[0.04em] text-[#111214] uppercase dark:text-[#F3F4F6]">
-              Control Console
-            </div>
-            <div className="font-mono-num text-[9.5px] tracking-[0.05em] text-[#57585C] uppercase dark:text-[#9AA0AB]">
-              Screening &amp; Priority Rig
-            </div>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <div className="inline-flex h-6 items-center rounded-[3px] border border-[#D4D3CC] bg-[#DFDED7] p-0.5 font-mono-num text-[10px] dark:border-[#282E38] dark:bg-[#0F1217]">
-              <button
-                type="button"
-                onClick={() => onModeChange("simple")}
-                className={`h-full rounded-[2px] px-2 font-medium transition ${
-                  mode === "simple"
-                    ? "bg-[#111214] text-[#F2F1EC] dark:bg-[#FF4D00] dark:text-white"
-                    : "text-[#57585C] hover:text-[#111214] dark:text-[#9AA0AB] dark:hover:text-[#F3F4F6]"
-                }`}
-              >
-                Simple
-              </button>
-              <button
-                type="button"
-                onClick={() => onModeChange("technical")}
-                className={`h-full rounded-[2px] px-2 font-medium transition ${
-                  mode === "technical"
-                    ? "bg-[#111214] text-[#F2F1EC] dark:bg-[#FF4D00] dark:text-white"
-                    : "text-[#57585C] hover:text-[#111214] dark:text-[#9AA0AB] dark:hover:text-[#F3F4F6]"
-                }`}
-              >
-                Tech
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={onResetProfile}
-              title="Reset profile defaults"
-              className="flex h-6 w-6 items-center justify-center rounded-[3px] border border-[#D4D3CC] bg-[#F2F1EC] text-[#57585C] transition hover:border-[#111214] hover:text-[#111214] active:scale-95 dark:border-[#282E38] dark:bg-[#191D24] dark:text-[#9AA0AB] dark:hover:border-[#9AA0AB] dark:hover:text-[#F3F4F6]"
-            >
-              <RotateCcw className="h-3 w-3" />
-            </button>
-          </div>
-        </div>
-
-        {/* Mission / Material Query Input + Voice Mic + Execute */}
-        <section className="space-y-2">
-          <div className="flex items-center justify-between">
-            <label
-              htmlFor="nl-mission-query"
-              className="font-mono-num block text-[10px] font-semibold tracking-[0.06em] text-[#57585C] uppercase dark:text-[#9AA0AB]"
-            >
-              Mission / Part Query
-            </label>
+    <section className="no-print space-y-3">
+      {/* Main Full-Width Mission Command Bar */}
+      <div className="rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 shadow-[0_12px_36px_-22px_rgba(0,0,0,0.45)]">
+        <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
+          {/* Natural-Language Query Input */}
+          <div className="flex flex-1 items-center gap-2.5 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-1.5 transition focus-within:border-[var(--accent)]">
+            <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+            <input
+              id="nl-mission-query"
+              type="text"
+              value={queryText}
+              onChange={(e) => onQueryTextChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  onAnalyzeQuery();
+                }
+              }}
+              placeholder="Describe your part or requirements (e.g. Budget corrosion-free water pipe, 185 °C motor mount)…"
+              className="h-8 w-full bg-transparent text-[13.5px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none"
+            />
             {speechSupported && (
               <button
                 type="button"
                 onClick={handleToggleVoice}
-                title={
+                title={isListening ? "Stop voice input" : "Speak query"}
+                className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-medium transition active:scale-95 ${
                   isListening
-                    ? "Stop voice input"
-                    : "Speak engineering query (Web Speech API)"
-                }
-                className={`font-mono-num inline-flex items-center gap-1 rounded-[2px] border px-1.5 py-0.5 text-[9.5px] font-semibold transition active:scale-95 ${
-                  isListening
-                    ? "animate-pulse border-[#FF4D00] bg-[#FF4D00] text-white"
-                    : "border-[#D4D3CC] bg-[#F7F6F2] text-[#111214] hover:border-[#111214] dark:border-[#282E38] dark:bg-[#191D24] dark:text-[#F3F4F6] dark:hover:border-[#FF4D00]"
+                    ? "animate-pulse bg-[var(--signal-rose)] text-white"
+                    : "text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--ink-primary)]"
                 }`}
               >
                 {isListening ? (
                   <>
-                    <MicOff className="h-3 w-3" />
-                    LISTENING
+                    <MicOff className="h-3.5 w-3.5" />
+                    <span>Listening</span>
                   </>
                 ) : (
-                  <>
-                    <Mic className="h-3 w-3 text-[#FF4D00]" />
-                    VOICE
-                  </>
+                  <Mic className="h-3.5 w-3.5" />
                 )}
               </button>
             )}
           </div>
-          <textarea
-            id="nl-mission-query"
-            rows={3}
-            value={queryText}
-            onChange={(e) => onQueryTextChange(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                onAnalyzeQuery();
-              }
-            }}
-            placeholder="e.g., Pressurized cold water pipe, A wire for 230W charging cable, or lightweight 250°C bracket..."
-            className="font-mono-num w-full resize-none rounded-[3px] border border-[#111214]/40 bg-[#F7F6F2] px-2.5 py-2 text-[11.5px] leading-[1.45] text-[#111214] placeholder:text-[#8A8B8E] focus:border-[#111214] focus:bg-white focus:outline-none dark:border-[#282E38] dark:bg-[#0F1217] dark:text-[#F3F4F6] dark:placeholder:text-[#6B7280] dark:focus:border-[#FF4D00] dark:focus:bg-[#191D24]"
-          />
-          <button
-            type="button"
-            onClick={() => onAnalyzeQuery()}
-            disabled={isAnalyzing}
-            className="font-mono-num flex w-full items-center justify-between rounded-[3px] bg-[#111214] px-3 py-2 text-[11.5px] font-bold tracking-[0.06em] text-[#F2F1EC] uppercase transition duration-150 hover:bg-[#FF4D00] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-[#FF4D00] dark:text-white dark:hover:bg-[#E04400]"
-          >
-            <span>{isAnalyzing ? "PARSING QUERY..." : "ANALYZE QUERY"}</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </button>
 
-          {parseNote && (
-            <div className="space-y-1 rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-2.5 py-2 text-[11px] leading-[1.4] text-[#57585C] dark:border-[#282E38] dark:bg-[#191D24] dark:text-[#B4BAC5]">
-              <div className="font-mono-num flex items-center justify-between text-[9.5px] font-semibold tracking-[0.05em] uppercase">
-                <span className="text-[#111214] dark:text-[#F3F4F6]">
-                  {parseNote.ai_status === "live"
-                    ? "PARSED · LIVE AI"
-                    : parseNote.ai_status === "fallback_error"
-                      ? "PARSED · FALLBACK ENGINE"
-                      : "PARSED · LOCAL DETERMINISTIC"}
+          {/* Primary Action + Collapsible Filter Trigger */}
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onAnalyzeQuery()}
+              disabled={isAnalyzing}
+              className="inline-flex h-11 items-center gap-2 rounded-[10px] bg-[var(--accent)] px-5 text-[13px] font-semibold text-[var(--accent-ink)] transition hover:bg-[var(--accent-hover)] active:scale-[0.98] disabled:opacity-60"
+            >
+              <span>{isAnalyzing ? "Analyzing…" : "Analyze"}</span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setFiltersOpen((v) => !v)}
+              aria-expanded={filtersOpen}
+              className={`inline-flex h-11 items-center gap-2 rounded-[10px] border px-3.5 text-[12.5px] font-semibold transition active:scale-[0.98] ${
+                filtersOpen
+                  ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                  : "border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--ink-primary)] hover:border-[var(--border-strong)]"
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>Filters &amp; Weights</span>
+              {activeConstraintsSummary.length > 0 && (
+                <span className="font-mono-num rounded-full bg-[var(--accent)]/20 px-1.5 py-0.5 text-[10.5px] text-[var(--accent)]">
+                  {activeConstraintsSummary.length}
                 </span>
-              </div>
-              <p>{parseNote.reasoning}</p>
-              {parseNote.parse_error && (
-                <div className="font-mono-num border-t border-[#D4D3CC] pt-1 text-[9.5px] text-[#B91C1C] dark:border-[#282E38] dark:text-[#F87171]">
-                  Fallback: {parseNote.parse_error}
-                </div>
               )}
-            </div>
-          )}
-        </section>
-
-        {/* 3 Clean Priority Mode Buttons + Collapsible Advanced Weights */}
-        <section className="space-y-2 border-t border-[#D4D3CC] pt-3.5 dark:border-[#282E38]">
-          <div className="flex items-center justify-between">
-            <span className="font-mono-num text-[10px] font-semibold tracking-[0.06em] text-[#57585C] uppercase dark:text-[#9AA0AB]">
-              Optimization Priority
-            </span>
-            <span className="font-mono-num text-[9.5px] font-semibold text-[#111214] dark:text-[#F3F4F6]">
-              Σ = 1.00
-            </span>
+              {filtersOpen ? (
+                <ChevronUp className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" />
+              )}
+            </button>
           </div>
+        </div>
 
-          <div className="grid grid-cols-3 gap-1">
-            {(
-              [
-                { id: "performance", label: "Max Perf" },
-                { id: "balanced", label: "Balanced" },
-                { id: "low_cost", label: "Low Cost" },
-              ] as const
-            ).map((opt) => {
-              const active = activePriorityPreset === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() =>
-                    onWeightsChange({ ...PRIORITY_PRESET_WEIGHTS[opt.id] })
-                  }
-                  className={`font-mono-num h-7 rounded-[3px] border px-1.5 text-[10.5px] font-semibold transition active:scale-[0.97] ${
-                    active
-                      ? "border-[#FF4D00] bg-[#FF4D00] text-white"
-                      : "border-[#D4D3CC] bg-[#F7F6F2] text-[#111214] hover:border-[#111214] dark:border-[#282E38] dark:bg-[#191D24] dark:text-[#D4D6DC] dark:hover:border-[#FF4D00]"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setAdvancedWeightsOpen((o) => !o)}
-            className="font-mono-num flex w-full items-center justify-between pt-1 text-[10px] font-semibold tracking-[0.05em] text-[#57585C] uppercase hover:text-[#111214] dark:text-[#9AA0AB] dark:hover:text-[#F3F4F6]"
-          >
-            <span>Advanced Weights</span>
-            {advancedWeightsOpen ? (
-              <ChevronUp className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5" />
-            )}
-          </button>
-
-          {(advancedWeightsOpen || mode === "technical") && (
-            <div className="space-y-2.5 pt-1">
-              {weightRows.map((row) => {
-                const rawPct = Math.round((request.weights[row.key] ?? 0) * 100);
-                return (
-                  <div key={row.key} className="space-y-1">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-medium text-[#111214] dark:text-[#D4D6DC]">
-                        {row.label}
-                      </span>
-                      <span className="font-mono-num min-w-[38px] rounded-[2px] bg-[#111214] px-1.5 py-0.5 text-center text-[10px] font-semibold text-[#F2F1EC] dark:bg-[#0C0E11] dark:ring-1 dark:ring-[#282E38]">
-                        {normW[row.key].toFixed(2)}
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      aria-label={row.label}
-                      min={0}
-                      max={100}
-                      step={5}
-                      value={rawPct}
-                      onChange={(e) => {
-                        const rawVal = Number(e.target.value) / 100;
-                        onWeightsChange({
-                          ...request.weights,
-                          [row.key]: rawVal,
-                        });
-                      }}
-                      style={{
-                        background: `linear-gradient(to right, var(--accent-orange) 0%, var(--accent-orange) ${rawPct}%, var(--slider-track) ${rawPct}%, var(--slider-track) 100%)`,
-                      }}
-                      className="console-slider w-full"
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        {/* 2-Column Subsystem / Objective Selector */}
-        <section className="space-y-2 border-t border-[#D4D3CC] pt-3.5 dark:border-[#282E38]">
-          <div className="flex items-center justify-between">
-            <span className="font-mono-num text-[10px] font-semibold tracking-[0.06em] text-[#57585C] uppercase dark:text-[#9AA0AB]">
-              Objective Profile
+        {/* Second Row: Scenario Pills + Active Formula / Constraints Summary */}
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-[11.5px] font-medium text-[var(--ink-muted)]">
+              Scenarios:
             </span>
-            <span className="font-mono-num text-[9.5px] text-[#8A8B8E] dark:text-[#6B7280]">
-              06 MODES
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-1.5">
-            {COMPONENT_PRESETS.map((preset) => {
-              const active = request.profile_id === preset.id;
+            {VIVA_DEMO_PRESETS.map((preset) => {
+              const active = activePresetId === preset.id;
               return (
                 <button
                   key={preset.id}
                   type="button"
-                  onClick={() => onSelectProfile(preset.id)}
-                  className={`h-7 truncate rounded-[3px] border px-2 text-left text-[11px] font-medium transition duration-150 active:scale-[0.97] ${
+                  onClick={() => onSelectPreset(preset.id)}
+                  title={preset.hint}
+                  className={`h-7 rounded-full border px-3 text-[12px] font-medium transition active:scale-[0.97] ${
                     active
-                      ? "border-[#111214] bg-[#111214] font-semibold text-[#F2F1EC] dark:border-[#FF4D00] dark:bg-[#FF4D00] dark:text-white"
-                      : "border-[#D4D3CC] bg-[#F7F6F2] text-[#57585C] hover:border-[#111214]/40 hover:text-[#111214] dark:border-[#282E38] dark:bg-[#191D24] dark:text-[#9AA0AB] dark:hover:border-[#4B5563] dark:hover:text-[#F3F4F6]"
+                      ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                      : "border-[var(--border-hairline)] bg-transparent text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
                   }`}
                 >
-                  {preset.id === "electronics_bay"
-                    ? "Electronics Bay"
-                    : preset.id === "motor_mount"
-                      ? "Motor Mount"
-                      : preset.name.split(" / ")[0]}
+                  {preset.label}
                 </button>
               );
             })}
-            <button
-              type="button"
-              onClick={() => onSelectProfile("custom")}
-              className={`h-7 truncate rounded-[3px] border px-2 text-left text-[11px] font-medium transition duration-150 active:scale-[0.97] ${
-                request.profile_id === "custom"
-                  ? "border-[#111214] bg-[#111214] font-semibold text-[#F2F1EC] dark:border-[#FF4D00] dark:bg-[#FF4D00] dark:text-white"
-                  : "border-[#D4D3CC] bg-[#F7F6F2] text-[#57585C] hover:border-[#111214]/40 hover:text-[#111214] dark:border-[#282E38] dark:bg-[#191D24] dark:text-[#9AA0AB] dark:hover:border-[#4B5563] dark:hover:text-[#F3F4F6]"
-              }`}
-            >
-              Custom Query
-            </button>
           </div>
-        </section>
 
-        {/* Structured Ashby Formula Builder (Tech Mode or Custom Profile) */}
-        {(mode === "technical" || request.profile_id === "custom") && (
-          <section className="space-y-2 border-t border-[#D4D3CC] pt-3.5 dark:border-[#282E38]">
-            <div className="flex items-center justify-between gap-1">
-              <span className="font-mono-num text-[10px] font-semibold tracking-[0.06em] text-[#57585C] uppercase dark:text-[#9AA0AB]">
-                Ashby Formula
+          <div className="font-mono-num flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--ink-secondary)]">
+            <span className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[var(--ink-primary)]">
+              {describeAshbyFormula(request.ashby_formula).formula_string}
+            </span>
+            {activeConstraintsSummary.slice(0, 3).map((item) => (
+              <span
+                key={item}
+                className="rounded-full border border-[var(--border-hairline)] px-2.5 py-0.5"
+              >
+                {item}
               </span>
-              <span className="font-mono-num truncate text-[10px] font-semibold text-[#FF4D00]">
-                {describeAshbyFormula(request.ashby_formula).formula_string}
+            ))}
+            {activeConstraintsSummary.length > 3 && (
+              <button
+                type="button"
+                onClick={() => setFiltersOpen(true)}
+                className="rounded-full border border-[var(--border-hairline)] px-2 py-0.5 text-[var(--accent)] hover:border-[var(--accent)]"
+              >
+                +{activeConstraintsSummary.length - 3} more
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Live AI Parse Reasoning Banner (when query parsed) */}
+        {parseNote && (
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[var(--accent)]/25 bg-[var(--accent-soft)] px-3.5 py-2 text-[12.5px]">
+            <div className="flex items-start gap-2 text-[var(--ink-primary)]">
+              <span className="font-mono-num mt-0.5 shrink-0 rounded-full bg-[var(--accent)] px-2 py-0.5 text-[10px] font-bold text-[var(--accent-ink)]">
+                {parseNote.ai_status === "live"
+                  ? "Gemini 3.5"
+                  : parseNote.ai_status === "fallback_error"
+                    ? "Fallback"
+                    : "Local"}
+              </span>
+              <span className="leading-snug text-[var(--ink-primary)]">
+                {parseNote.reasoning}
               </span>
             </div>
-
-            <div className="space-y-1.5">
-              <div className="flex min-w-0 items-center gap-1.5">
-                <select
-                  aria-label="Ashby Numerator"
-                  value={resolvedExpr.numerator}
-                  onChange={(e) =>
-                    onFormulaChange({
-                      ...resolvedExpr,
-                      numerator: e.target.value as NumericPropertyKey,
-                      label: "Custom Structured Objective",
-                    })
-                  }
-                  className="h-7 min-w-0 flex-1 truncate rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-2 text-[11px] text-[#111214] focus:border-[#111214] focus:outline-none dark:border-[#282E38] dark:bg-[#191D24] dark:text-[#F3F4F6] dark:focus:border-[#FF4D00]"
-                >
-                  {NUMERIC_PROPERTY_KEYS.map((k) => (
-                    <option key={k} value={k}>
-                      Num: {PROPERTY_METADATA[k].label} ({PROPERTY_METADATA[k].symbol})
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="number"
-                  aria-label="Numerator exponent"
-                  step="0.1"
-                  min={-3}
-                  max={3}
-                  value={Number(resolvedExpr.numerator_exp.toFixed(2))}
-                  onChange={(e) => {
-                    const exp = Number(e.target.value);
-                    if (!Number.isNaN(exp) && exp !== 0) {
-                      onFormulaChange({
-                        ...resolvedExpr,
-                        numerator_exp: exp,
-                        label: "Custom Structured Objective",
-                      });
-                    }
-                  }}
-                  title="Numerator exponent"
-                  className="font-mono-num h-7 w-12 shrink-0 rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-1 text-center text-[11px] text-[#111214] focus:border-[#111214] focus:outline-none dark:border-[#282E38] dark:bg-[#191D24] dark:text-[#F3F4F6] dark:focus:border-[#FF4D00]"
-                />
-              </div>
-
-              <div className="flex min-w-0 items-center gap-1.5">
-                <select
-                  aria-label="Ashby Denominator"
-                  value={resolvedExpr.denominator ?? "none"}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    onFormulaChange({
-                      ...resolvedExpr,
-                      denominator:
-                        val === "none" ? null : (val as NumericPropertyKey),
-                      denominator_exp:
-                        val === "none" ? 0 : resolvedExpr.denominator_exp || 1,
-                      label: "Custom Structured Objective",
-                    });
-                  }}
-                  className="h-7 min-w-0 flex-1 truncate rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-2 text-[11px] text-[#111214] focus:border-[#111214] focus:outline-none dark:border-[#282E38] dark:bg-[#191D24] dark:text-[#F3F4F6] dark:focus:border-[#FF4D00]"
-                >
-                  <option value="none">Den: None (1)</option>
-                  {NUMERIC_PROPERTY_KEYS.map((k) => (
-                    <option key={k} value={k}>
-                      Den: {PROPERTY_METADATA[k].label} ({PROPERTY_METADATA[k].symbol})
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="number"
-                  aria-label="Denominator exponent"
-                  step="0.1"
-                  min={0}
-                  max={3}
-                  disabled={!resolvedExpr.denominator}
-                  value={
-                    resolvedExpr.denominator
-                      ? Number(resolvedExpr.denominator_exp.toFixed(2))
-                      : 0
-                  }
-                  onChange={(e) => {
-                    const exp = Number(e.target.value);
-                    if (!Number.isNaN(exp) && exp >= 0) {
-                      onFormulaChange({
-                        ...resolvedExpr,
-                        denominator_exp: exp,
-                        label: "Custom Structured Objective",
-                      });
-                    }
-                  }}
-                  title="Denominator exponent"
-                  className="font-mono-num h-7 w-12 shrink-0 rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-1 text-center text-[11px] text-[#111214] disabled:bg-[#E1E0D9] disabled:text-[#8A8B8E] focus:border-[#111214] focus:outline-none dark:border-[#282E38] dark:bg-[#191D24] dark:text-[#F3F4F6] dark:disabled:bg-[#0F1217] dark:disabled:text-[#4B5563] dark:focus:border-[#FF4D00]"
-                />
-              </div>
-            </div>
-          </section>
+            {parseNote.parse_error && (
+              <span className="font-mono-num text-[11px] text-[var(--signal-rose)]">
+                {parseNote.parse_error}
+              </span>
+            )}
+          </div>
         )}
 
-        {/* Collapsible Hard Constraints Accordion */}
-        <section className="border-t border-[#D4D3CC] pt-3.5 dark:border-[#282E38]">
-          <button
-            type="button"
-            onClick={() => setConstraintsOpen((o) => !o)}
-            className="flex w-full items-center justify-between text-left"
-          >
-            <span className="font-mono-num text-[10px] font-semibold tracking-[0.06em] text-[#111214] uppercase dark:text-[#F3F4F6]">
-              Hard Constraints
-            </span>
-            {constraintsOpen ? (
-              <ChevronUp className="h-3.5 w-3.5 text-[#57585C] dark:text-[#9AA0AB]" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5 text-[#57585C] dark:text-[#9AA0AB]" />
-            )}
-          </button>
+        {/* Collapsible 3-Column Filters, Ashby Formula & Priority Weights Panel */}
+        {filtersOpen && (
+          <div className="mt-3 grid grid-cols-1 gap-5 border-t border-[var(--border-hairline)] pt-4 lg:grid-cols-12">
+            {/* Column 1: Optimization Priority & Weights */}
+            <div className="space-y-3 lg:col-span-4">
+              <div className="flex items-center justify-between">
+                <span className="text-[12.5px] font-semibold text-[var(--ink-primary)]">
+                  Priority Weights
+                </span>
+                <span className="font-mono-num text-[11px] text-[var(--ink-muted)]">
+                  Σ = 1.00
+                </span>
+              </div>
 
-          {constraintsOpen && (
-            <div className="mt-2.5 space-y-2.5">
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: "performance", label: "Max Perf" },
+                    { id: "balanced", label: "Balanced" },
+                    { id: "low_cost", label: "Low Cost" },
+                  ] as const
+                ).map((opt) => {
+                  const active = activePriorityPreset === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        onWeightsChange({ ...PRIORITY_PRESET_WEIGHTS[opt.id] })
+                      }
+                      className={`h-8 rounded-[8px] border text-[12px] font-semibold transition active:scale-[0.97] ${
+                        active
+                          ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]"
+                          : "border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="space-y-2.5 pt-1">
+                {weightRows.map((row) => {
+                  const rawPct = Math.round((request.weights[row.key] ?? 0) * 100);
+                  return (
+                    <div key={row.key} className="space-y-1">
+                      <div className="flex items-center justify-between text-[12px]">
+                        <span className="text-[var(--ink-secondary)]">
+                          {row.label}
+                        </span>
+                        <span className="font-mono-num font-semibold text-[var(--ink-primary)]">
+                          {normW[row.key].toFixed(2)}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        aria-label={row.label}
+                        min={0}
+                        max={100}
+                        step={5}
+                        value={rawPct}
+                        onChange={(e) => {
+                          const rawVal = Number(e.target.value) / 100;
+                          onWeightsChange({
+                            ...request.weights,
+                            [row.key]: rawVal,
+                          });
+                        }}
+                        style={{
+                          background: `linear-gradient(to right, var(--accent) 0%, var(--accent) ${rawPct}%, var(--slider-track) ${rawPct}%, var(--slider-track) 100%)`,
+                        }}
+                        className="console-slider w-full"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Column 2: Objective Profile & Custom Ashby Formula */}
+            <div className="space-y-3 border-t border-[var(--border-hairline)] pt-4 lg:col-span-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-5">
+              <div className="flex items-center justify-between">
+                <span className="text-[12.5px] font-semibold text-[var(--ink-primary)]">
+                  Objective &amp; Ashby Index
+                </span>
+                <button
+                  type="button"
+                  onClick={onResetProfile}
+                  className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[var(--ink-secondary)] hover:text-[var(--accent)]"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Reset defaults
+                </button>
+              </div>
+
               <div className="grid grid-cols-2 gap-1.5">
+                {COMPONENT_PRESETS.map((preset) => {
+                  const active = request.profile_id === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => onSelectProfile(preset.id)}
+                      className={`h-8 truncate rounded-[8px] border px-2.5 text-left text-[12px] font-medium transition ${
+                        active
+                          ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                          : "border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                      }`}
+                    >
+                      {preset.id === "electronics_bay"
+                        ? "Electronics Bay"
+                        : preset.id === "motor_mount"
+                          ? "Motor Mount"
+                          : preset.name.split(" / ")[0]}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => onSelectProfile("custom")}
+                  className={`h-8 truncate rounded-[8px] border px-2.5 text-left text-[12px] font-medium transition ${
+                    request.profile_id === "custom"
+                      ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                      : "border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                  }`}
+                >
+                  Custom Formula
+                </button>
+              </div>
+
+              <div className="space-y-2 pt-1">
+                <div className="flex items-center gap-1.5">
+                  <select
+                    aria-label="Ashby Numerator"
+                    value={resolvedExpr.numerator}
+                    onChange={(e) =>
+                      onFormulaChange({
+                        ...resolvedExpr,
+                        numerator: e.target.value as NumericPropertyKey,
+                        label: "Custom Structured Objective",
+                      })
+                    }
+                    className="h-8 min-w-0 flex-1 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-[12px] text-[var(--ink-primary)] focus:border-[var(--accent)] focus:outline-none"
+                  >
+                    {NUMERIC_PROPERTY_KEYS.map((k) => (
+                      <option key={k} value={k}>
+                        Num: {PROPERTY_METADATA[k].label} ({PROPERTY_METADATA[k].symbol})
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="number"
+                    aria-label="Numerator exponent"
+                    step="0.1"
+                    min={-3}
+                    max={3}
+                    value={Number(resolvedExpr.numerator_exp.toFixed(2))}
+                    onChange={(e) => {
+                      const exp = Number(e.target.value);
+                      if (!Number.isNaN(exp) && exp !== 0) {
+                        onFormulaChange({
+                          ...resolvedExpr,
+                          numerator_exp: exp,
+                          label: "Custom Structured Objective",
+                        });
+                      }
+                    }}
+                    className="font-mono-num h-8 w-14 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1 text-center text-[12px] text-[var(--ink-primary)] focus:border-[var(--accent)] focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <select
+                    aria-label="Ashby Denominator"
+                    value={resolvedExpr.denominator ?? "none"}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      onFormulaChange({
+                        ...resolvedExpr,
+                        denominator:
+                          val === "none" ? null : (val as NumericPropertyKey),
+                        denominator_exp:
+                          val === "none" ? 0 : resolvedExpr.denominator_exp || 1,
+                        label: "Custom Structured Objective",
+                      });
+                    }}
+                    className="h-8 min-w-0 flex-1 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-[12px] text-[var(--ink-primary)] focus:border-[var(--accent)] focus:outline-none"
+                  >
+                    <option value="none">Den: None (1)</option>
+                    {NUMERIC_PROPERTY_KEYS.map((k) => (
+                      <option key={k} value={k}>
+                        Den: {PROPERTY_METADATA[k].label} ({PROPERTY_METADATA[k].symbol})
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="number"
+                    aria-label="Denominator exponent"
+                    step="0.1"
+                    min={0}
+                    max={3}
+                    disabled={!resolvedExpr.denominator}
+                    value={
+                      resolvedExpr.denominator
+                        ? Number(resolvedExpr.denominator_exp.toFixed(2))
+                        : 0
+                    }
+                    onChange={(e) => {
+                      const exp = Number(e.target.value);
+                      if (!Number.isNaN(exp) && exp >= 0) {
+                        onFormulaChange({
+                          ...resolvedExpr,
+                          denominator_exp: exp,
+                          label: "Custom Structured Objective",
+                        });
+                      }
+                    }}
+                    className="font-mono-num h-8 w-14 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1 text-center text-[12px] text-[var(--ink-primary)] disabled:opacity-40 focus:border-[var(--accent)] focus:outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Column 3: Hard Screening Gates */}
+            <div className="space-y-3 border-t border-[var(--border-hairline)] pt-4 lg:col-span-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-5">
+              <span className="block text-[12.5px] font-semibold text-[var(--ink-primary)]">
+                Hard Screening Constraints
+              </span>
+
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 <ConstraintInput
-                  label="MAX ₹/KG"
+                  label="Max ₹/kg"
                   value={request.hard_constraints.max_cost_inr_per_kg}
                   placeholder="Any"
                   step="100"
                   onChange={(v) => updateNum("max_cost_inr_per_kg", v)}
                 />
                 <ConstraintInput
-                  label="MIN TEMP (°C)"
+                  label="Min Temp (°C)"
                   value={request.hard_constraints.min_service_temp_c}
                   placeholder="Any"
                   onChange={(v) => updateNum("min_service_temp_c", v)}
                 />
                 <ConstraintInput
-                  label="MIN σ_y (MPa)"
+                  label="Min σ_y (MPa)"
                   value={request.hard_constraints.min_yield_strength_mpa}
                   placeholder="Any"
                   onChange={(v) => updateNum("min_yield_strength_mpa", v)}
                 />
                 <ConstraintInput
-                  label="MIN σ_e (MS/m)"
+                  label="Min E (GPa)"
+                  value={request.hard_constraints.min_youngs_modulus_gpa}
+                  placeholder="Any"
+                  onChange={(v) => updateNum("min_youngs_modulus_gpa", v)}
+                />
+                <ConstraintInput
+                  label="Max ρ (g/cm³)"
+                  value={request.hard_constraints.max_density_g_cm3}
+                  placeholder="Any"
+                  step="0.1"
+                  onChange={(v) => updateNum("max_density_g_cm3", v)}
+                />
+                <ConstraintInput
+                  label="Min σ_e (MS/m)"
                   value={request.hard_constraints.min_electrical_conductivity_ms_m}
                   placeholder="Any"
                   step="1"
@@ -663,83 +677,45 @@ export function ControlRail({
                 />
               </div>
 
-              {/* RF-Safe Dielectric Hardware Toggle */}
-              <button
-                type="button"
-                role="switch"
-                aria-checked={Boolean(
-                  request.hard_constraints.require_non_conductive
-                )}
-                onClick={() =>
-                  onConstraintsChange({
-                    ...request.hard_constraints,
-                    require_non_conductive:
-                      !request.hard_constraints.require_non_conductive,
-                  })
-                }
-                className="flex w-full items-center justify-between rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-2.5 py-2 text-[11px] font-medium text-[#111214] transition hover:border-[#111214]/40 active:scale-[0.99] dark:border-[#282E38] dark:bg-[#191D24] dark:text-[#F3F4F6] dark:hover:border-[#4B5563]"
-              >
-                <span>RF-Safe Non-Conductive</span>
-                <span
-                  className={`inline-flex h-4 w-7 items-center rounded-[2px] border p-0.5 transition ${
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(
                     request.hard_constraints.require_non_conductive
-                      ? "border-[#FF4D00] bg-[#FF4D00]"
-                      : "border-[#B6B5AE] bg-[#DFDED7] dark:border-[#374151] dark:bg-[#0F1217]"
-                  }`}
+                  )}
+                  onClick={() =>
+                    onConstraintsChange({
+                      ...request.hard_constraints,
+                      require_non_conductive:
+                        !request.hard_constraints.require_non_conductive,
+                    })
+                  }
+                  className="flex h-8 items-center justify-between rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-[12px] font-medium text-[var(--ink-primary)] transition hover:border-[var(--border-strong)]"
                 >
+                  <span>RF-Safe Insulator</span>
                   <span
-                    className={`h-2.5 w-2.5 rounded-[1px] bg-white transition-transform ${
+                    className={`inline-flex h-4 w-7 items-center rounded-full p-0.5 transition ${
                       request.hard_constraints.require_non_conductive
-                        ? "translate-x-3"
-                        : "translate-x-0"
+                        ? "bg-[var(--accent)]"
+                        : "bg-[var(--slider-track)]"
                     }`}
-                  />
-                </span>
-              </button>
+                  >
+                    <span
+                      className={`h-3 w-3 rounded-full bg-white transition-transform ${
+                        request.hard_constraints.require_non_conductive
+                          ? "translate-x-3"
+                          : "translate-x-0"
+                      }`}
+                    />
+                  </span>
+                </button>
 
-              {mode === "technical" && (
-                <div className="grid grid-cols-2 gap-1.5 pt-0.5">
-                  <ConstraintInput
-                    label="MIN E (GPa)"
-                    value={request.hard_constraints.min_youngs_modulus_gpa}
-                    placeholder="Any"
-                    onChange={(v) => updateNum("min_youngs_modulus_gpa", v)}
-                  />
-                  <ConstraintInput
-                    label="MAX ρ (g/cm³)"
-                    value={request.hard_constraints.max_density_g_cm3}
-                    placeholder="Any"
-                    step="0.1"
-                    onChange={(v) => updateNum("max_density_g_cm3", v)}
-                  />
-                  <ConstraintInput
-                    label="MIN k (W/m·K)"
-                    value={request.hard_constraints.min_thermal_conductivity_w_mk}
-                    placeholder="Any"
-                    step="5"
-                    onChange={(v) =>
-                      updateNum("min_thermal_conductivity_w_mk", v)
-                    }
-                  />
-                  <ConstraintInput
-                    label="MIN ELONG (%)"
-                    value={request.hard_constraints.min_ductility_pct}
-                    placeholder="Any"
-                    step="0.5"
-                    onChange={(v) => updateNum("min_ductility_pct", v)}
-                  />
-                </div>
-              )}
-
-              <div>
-                <label className="font-mono-num mb-1 block text-[9.5px] font-semibold tracking-[0.05em] text-[#57585C] uppercase dark:text-[#9AA0AB]">
-                  Process Filter
-                </label>
                 <select
                   aria-label="Process Filter"
                   value={selectedProcess}
                   onChange={(e) => handleProcessChange(e.target.value)}
-                  className="h-7 w-full rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-2 text-[11px] text-[#111214] focus:border-[#111214] focus:outline-none dark:border-[#282E38] dark:bg-[#191D24] dark:text-[#F3F4F6] dark:focus:border-[#FF4D00]"
+                  className="h-8 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-[12px] text-[var(--ink-primary)] focus:border-[var(--accent)] focus:outline-none"
                 >
                   {PROCESS_OPTIONS.map((p) => (
                     <option key={p} value={p}>
@@ -749,16 +725,83 @@ export function ControlRail({
                 </select>
               </div>
             </div>
-          )}
-        </section>
+          </div>
+        )}
       </div>
 
-      {/* Console Hardware Status Footer */}
-      <div className="font-mono-num flex items-center justify-between border-t border-[#D4D3CC] bg-[#E2E1DA] px-3.5 py-2 text-[9.5px] font-semibold tracking-[0.05em] text-[#57585C] uppercase dark:border-[#282E38] dark:bg-[#0F1217] dark:text-[#9AA0AB]">
-        <span>SOLVER: 3D HEX8 FEA</span>
-        <span className="text-[#111214] dark:text-[#34D399]">READY</span>
-      </div>
-    </aside>
+      {/* Live Top-3 Material Winners Ribbon (always visible after screening) */}
+      {top3.length > 0 && (
+        <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
+          {top3.map((row) => {
+            const m = row.material;
+            const isA = bayAId === m.id;
+            const isB = bayBId === m.id;
+            const pct = Math.round(row.topsis_score * 100);
+            return (
+              <div
+                key={m.id}
+                className={`flex items-center justify-between gap-3 rounded-[12px] border px-3.5 py-2.5 transition ${
+                  row.rank === 1
+                    ? "border-[var(--accent)]/40 bg-[var(--bg-surface)]"
+                    : "border-[var(--border-hairline)] bg-[var(--bg-surface)]/80"
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`font-mono-num text-[11px] font-bold ${
+                        row.rank === 1
+                          ? "text-[var(--accent)]"
+                          : "text-[var(--ink-muted)]"
+                      }`}
+                    >
+                      #{row.rank}
+                    </span>
+                    <span className="truncate text-[13px] font-semibold text-[var(--ink-primary)]">
+                      {m.name}
+                    </span>
+                  </div>
+                  <div className="font-mono-num mt-0.5 flex items-center gap-2 text-[11px] text-[var(--ink-secondary)]">
+                    <span className="font-semibold text-[var(--ink-primary)]">
+                      {pct}% match
+                    </span>
+                    <span>·</span>
+                    <span>₹{m.cost_inr_per_kg.toLocaleString("en-IN")}/kg</span>
+                    <span>·</span>
+                    <span>{m.category}</span>
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onAssignBayA(m.id)}
+                    className={`font-mono-num h-7 rounded-[7px] border px-2 text-[11px] font-semibold transition active:scale-95 ${
+                      isA
+                        ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]"
+                        : "border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--ink-secondary)] hover:border-[var(--accent)] hover:text-[var(--ink-primary)]"
+                    }`}
+                  >
+                    Bay A
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onAssignBayB(m.id)}
+                    className={`font-mono-num h-7 rounded-[7px] border px-2 text-[11px] font-semibold transition active:scale-95 ${
+                      isB
+                        ? "border-[var(--signal-amber)] bg-[var(--signal-amber)] text-[var(--accent-ink)]"
+                        : "border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--ink-secondary)] hover:border-[var(--signal-amber)] hover:text-[var(--ink-primary)]"
+                    }`}
+                  >
+                    Bay B
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -779,7 +822,7 @@ function ConstraintInput({
 }: ConstraintInputProps) {
   return (
     <label className="block min-w-0">
-      <span className="font-mono-num mb-0.5 block truncate text-[9px] font-semibold tracking-[0.04em] text-[#57585C] uppercase dark:text-[#9AA0AB]">
+      <span className="mb-1 block truncate text-[11px] font-medium text-[var(--ink-muted)]">
         {label}
       </span>
       <input
@@ -788,7 +831,7 @@ function ConstraintInput({
         value={value ?? ""}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
-        className="font-mono-num h-[28px] w-full rounded-[3px] border border-[#D4D3CC] bg-[#F7F6F2] px-1.5 text-[11px] text-[#111214] placeholder:text-[#A1A1AA] focus:border-[#111214] focus:bg-white focus:outline-none dark:border-[#282E38] dark:bg-[#191D24] dark:text-[#F3F4F6] dark:placeholder:text-[#6B7280] dark:focus:border-[#FF4D00] dark:focus:bg-[#1E232C]"
+        className="font-mono-num h-8 w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 text-[12px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:outline-none"
       />
     </label>
   );

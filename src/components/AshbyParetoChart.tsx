@@ -57,22 +57,22 @@ const FAMILY_STYLE_LIGHT: Record<
   MaterialCategory,
   { fill: string; shapeLabel: string }
 > = {
-  Composites: { fill: "#0A0A0A", shapeLabel: "●" },
-  Metals: { fill: "#52525B", shapeLabel: "■" },
-  Polymers: { fill: "#71717A", shapeLabel: "▲" },
-  Cores: { fill: "#A1A1AA", shapeLabel: "◆" },
-  Ceramics: { fill: "#3F3F46", shapeLabel: "✕" },
+  Composites: { fill: "#0284C7", shapeLabel: "●" },
+  Metals: { fill: "#0F172A", shapeLabel: "■" },
+  Polymers: { fill: "#0D9488", shapeLabel: "▲" },
+  Cores: { fill: "#64748B", shapeLabel: "◆" },
+  Ceramics: { fill: "#6366F1", shapeLabel: "✕" },
 };
 
 const FAMILY_STYLE_DARK: Record<
   MaterialCategory,
   { fill: string; shapeLabel: string }
 > = {
-  Composites: { fill: "#F3F4F6", shapeLabel: "●" },
+  Composites: { fill: "#22D3EE", shapeLabel: "●" },
   Metals: { fill: "#93C5FD", shapeLabel: "■" },
-  Polymers: { fill: "#CBD5E1", shapeLabel: "▲" },
+  Polymers: { fill: "#34D399", shapeLabel: "▲" },
   Cores: { fill: "#94A3B8", shapeLabel: "◆" },
-  Ceramics: { fill: "#E2E8F0", shapeLabel: "✕" },
+  Ceramics: { fill: "#A5B4FC", shapeLabel: "✕" },
 };
 
 export const AshbyParetoChart = memo(function AshbyParetoChart({
@@ -80,10 +80,10 @@ export const AshbyParetoChart = memo(function AshbyParetoChart({
   ranked,
   paretoFrontier,
   onSelectMaterial,
-  isDark = false,
+  isDark = true,
 }: AshbyParetoChartProps) {
-  const familyStyle = isDark ? FAMILY_STYLE_DARK : FAMILY_STYLE_LIGHT;
   const [xScale, setXScale] = useState<"linear" | "log">("linear");
+  const familyStyle = isDark ? FAMILY_STYLE_DARK : FAMILY_STYLE_LIGHT;
 
   const { byFamily, paretoPoints, minCost, maxCost, maxAshby } = useMemo(() => {
     const toPoint = (r: RankedMaterial): ScatterPoint => ({
@@ -134,54 +134,37 @@ export const AshbyParetoChart = memo(function AshbyParetoChart({
       : [0, Math.ceil(maxCost * 1.08)];
 
   return (
-    <section className="flex flex-col rounded-[4px] border border-[#D4D3CC] bg-[#F7F6F2] p-4 transition-colors dark:border-[#282E38] dark:bg-[#13161B]">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#D4D3CC] pb-2.5 dark:border-[#282E38]">
+    <section className="flex flex-col rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="font-display text-[14px] font-bold tracking-[0.02em] text-[#111214] uppercase dark:text-[#F3F4F6]">
-            2D Cost vs. Ashby Pareto Map
+          <h2 className="font-display text-[17px] font-bold tracking-[-0.015em] text-[var(--ink-primary)]">
+            Cost vs. Ashby Pareto Map
           </h2>
-          <p className="font-mono-num text-[10.5px] text-[#57585C] dark:text-[#9AA0AB]">
+          <p className="font-mono-num mt-0.5 text-[11px] text-[var(--ink-muted)]">
             Y: {ashby.formula_string} [{ashby.unit_string}] · X: Cost (₹/kg)
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {/* Monochrome Shape Legend + Safety Orange Pareto Line */}
-          <div className="font-mono-num hidden flex-wrap items-center gap-2.5 text-[10px] text-[#57585C] dark:text-[#9AA0AB] xl:flex">
-            {FAMILIES.map((fam) => (
-              <span key={fam} className="inline-flex items-center gap-1">
-                <span style={{ color: familyStyle[fam].fill }}>
-                  {familyStyle[fam].shapeLabel}
-                </span>
-                <span>{fam}</span>
-              </span>
-            ))}
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[#FF4D00]">
-              <span className="inline-block w-3.5 border-t-[2px] border-dashed border-[#FF4D00]" />
-              PARETO
-            </span>
-          </div>
-
-          {/* Linear X | Log X Segmented Toggle */}
-          <div className="inline-flex rounded-[3px] border border-[#D4D3CC] bg-[#E9E8E2] p-0.5 font-mono-num text-[10px] dark:border-[#282E38] dark:bg-[#0F1217]">
+          <div className="inline-flex rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5 text-[11px]">
             <button
               type="button"
               onClick={() => setXScale("linear")}
-              className={`rounded-[2px] px-2 py-0.5 transition ${
+              className={`rounded-full px-2.5 py-0.5 font-medium transition ${
                 xScale === "linear"
-                  ? "bg-[#111214] font-semibold text-[#F2F1EC] dark:bg-[#FF4D00] dark:text-white"
-                  : "text-[#57585C] hover:text-[#111214] dark:text-[#9AA0AB] dark:hover:text-[#F3F4F6]"
+                  ? "bg-[var(--accent)] font-semibold text-[var(--accent-ink)]"
+                  : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
               }`}
             >
-              Linear X
+              Linear
             </button>
             <button
               type="button"
               onClick={() => setXScale("log")}
-              className={`rounded-[2px] px-2 py-0.5 transition ${
+              className={`rounded-full px-2.5 py-0.5 font-medium transition ${
                 xScale === "log"
-                  ? "bg-[#111214] font-semibold text-[#F2F1EC] dark:bg-[#FF4D00] dark:text-white"
-                  : "text-[#57585C] hover:text-[#111214] dark:text-[#9AA0AB] dark:hover:text-[#F3F4F6]"
+                  ? "bg-[var(--accent)] font-semibold text-[var(--accent-ink)]"
+                  : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
               }`}
             >
               Log X
@@ -190,18 +173,33 @@ export const AshbyParetoChart = memo(function AshbyParetoChart({
         </div>
       </div>
 
+      {/* Compact Family Legend */}
+      <div className="font-mono-num mb-3 flex flex-wrap items-center gap-3 text-[10.5px] text-[var(--ink-secondary)]">
+        {FAMILIES.map((fam) => (
+          <span key={fam} className="inline-flex items-center gap-1">
+            <span style={{ color: familyStyle[fam].fill }}>
+              {familyStyle[fam].shapeLabel}
+            </span>
+            <span>{fam}</span>
+          </span>
+        ))}
+        <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--signal-amber)]">
+          <span className="inline-block w-3.5 border-t-[2px] border-dashed border-[var(--signal-amber)]" />
+          Pareto Frontier
+        </span>
+      </div>
+
       {ranked.length === 0 ? (
-        <div className="flex h-[320px] items-center justify-center rounded-[3px] border border-[#D4D3CC] bg-[#F2F1EC] text-[12px] text-[#57585C] dark:border-[#282E38] dark:bg-[#0F1217] dark:text-[#9AA0AB]">
+        <div className="flex h-[340px] items-center justify-center rounded-[12px] bg-[var(--bg-subtle)] text-[13px] text-[var(--ink-muted)]">
           No passing materials to plot.
         </div>
       ) : (
-        <div className="h-[340px] w-full rounded-[3px] border border-[#D4D3CC] bg-[#FDFCFA] p-2 dark:border-[#282E38] dark:bg-[#0F1217]">
+        <div className="h-[360px] w-full rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-2">
           <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart
-              margin={{ top: 18, right: 28, bottom: 26, left: 16 }}
-            >
+            <ComposedChart margin={{ top: 18, right: 28, bottom: 26, left: 16 }}>
               <CartesianGrid
-                stroke={isDark ? "#1F2530" : "#F0F0F2"}
+                stroke={isDark ? "#1E293B" : "#E2E8F0"}
+                strokeDasharray="3 3"
                 strokeWidth={1}
               />
               <XAxis
@@ -212,17 +210,17 @@ export const AshbyParetoChart = memo(function AshbyParetoChart({
                 domain={xDomain}
                 allowDataOverflow={false}
                 tickFormatter={(v: number) => `₹${v.toLocaleString("en-IN")}`}
-                stroke={isDark ? "#2E3542" : "#D4D4D8"}
+                stroke={isDark ? "#334155" : "#CBD5E1"}
                 tick={{
-                  fill: isDark ? "#9AA0AB" : "#71717A",
+                  fill: isDark ? "#94A3B8" : "#475569",
                   fontSize: 11,
                   fontFamily: "JetBrains Mono",
                 }}
                 label={{
-                  value: `Material Cost (₹/kg)${xScale === "log" ? " [Log Scale]" : ""}`,
+                  value: `Material Cost (₹/kg)${xScale === "log" ? " [Log]" : ""}`,
                   position: "insideBottom",
                   offset: -16,
-                  fill: isDark ? "#9AA0AB" : "#52525B",
+                  fill: isDark ? "#94A3B8" : "#475569",
                   fontSize: 11,
                   fontFamily: "JetBrains Mono",
                 }}
@@ -232,9 +230,9 @@ export const AshbyParetoChart = memo(function AshbyParetoChart({
                 dataKey="ashby"
                 name="Ashby Index"
                 domain={[0, Number((maxAshby * 1.14).toFixed(2))]}
-                stroke={isDark ? "#2E3542" : "#D4D4D8"}
+                stroke={isDark ? "#334155" : "#CBD5E1"}
                 tick={{
-                  fill: isDark ? "#9AA0AB" : "#71717A",
+                  fill: isDark ? "#94A3B8" : "#475569",
                   fontSize: 11,
                   fontFamily: "JetBrains Mono",
                 }}
@@ -245,7 +243,7 @@ export const AshbyParetoChart = memo(function AshbyParetoChart({
                   offset: -2,
                   style: {
                     textAnchor: "middle",
-                    fill: isDark ? "#9AA0AB" : "#52525B",
+                    fill: isDark ? "#94A3B8" : "#475569",
                     fontSize: 11,
                     fontFamily: "JetBrains Mono",
                   },
@@ -255,20 +253,19 @@ export const AshbyParetoChart = memo(function AshbyParetoChart({
 
               <Tooltip
                 cursor={{
-                  stroke: isDark ? "#4B5563" : "#A1A1AA",
+                  stroke: isDark ? "#475569" : "#94A3B8",
                   strokeDasharray: "3 3",
                   strokeWidth: 1,
                 }}
-                content={<MonochromeSpecTooltip unit={ashby.unit_string} />}
+                content={<SpecTooltip unit={ashby.unit_string} />}
               />
 
-              {/* Dashed Safety Orange Pareto Frontier Line */}
               {paretoPoints.length >= 2 && (
                 <Line
                   data={paretoPoints}
                   type="linear"
                   dataKey="ashby"
-                  stroke="#FF4D00"
+                  stroke="#F59E0B"
                   strokeWidth={2}
                   strokeDasharray="4 3"
                   dot={false}
@@ -277,7 +274,6 @@ export const AshbyParetoChart = memo(function AshbyParetoChart({
                 />
               )}
 
-              {/* Material Family Monochrome Shape Series */}
               {FAMILIES.map((family) =>
                 byFamily[family].length > 0 ? (
                   <Scatter
@@ -304,8 +300,8 @@ export const AshbyParetoChart = memo(function AshbyParetoChart({
                       if (!p) return <g />;
 
                       const fill = familyStyle[p.category].fill;
-                      const dotStroke = isDark ? "#0F1217" : "#FFFFFF";
-                      const size = p.rank <= 3 ? 5 : 4;
+                      const dotStroke = isDark ? "#0C1220" : "#FFFFFF";
+                      const size = p.rank <= 3 ? 5.5 : 4.2;
 
                       return (
                         <g className="cursor-pointer">
@@ -313,11 +309,11 @@ export const AshbyParetoChart = memo(function AshbyParetoChart({
                             <circle
                               cx={cx}
                               cy={cy}
-                              r={p.rank === 1 ? 9.5 : 8}
+                              r={p.rank === 1 ? 10 : 8.5}
                               fill="none"
-                              stroke="#FF4D00"
-                              strokeWidth={p.rank === 1 ? 1.8 : 1.2}
-                              strokeOpacity={p.rank === 1 ? 1 : 0.7}
+                              stroke="#F59E0B"
+                              strokeWidth={p.rank === 1 ? 2 : 1.3}
+                              strokeOpacity={p.rank === 1 ? 1 : 0.75}
                             />
                           )}
                           {p.category === "Composites" && (
@@ -327,7 +323,7 @@ export const AshbyParetoChart = memo(function AshbyParetoChart({
                               r={size}
                               fill={fill}
                               stroke={dotStroke}
-                              strokeWidth={1}
+                              strokeWidth={1.2}
                             />
                           )}
                           {p.category === "Metals" && (
@@ -338,7 +334,7 @@ export const AshbyParetoChart = memo(function AshbyParetoChart({
                               height={size * 2}
                               fill={fill}
                               stroke={dotStroke}
-                              strokeWidth={1}
+                              strokeWidth={1.2}
                             />
                           )}
                           {p.category === "Polymers" && (
@@ -346,7 +342,7 @@ export const AshbyParetoChart = memo(function AshbyParetoChart({
                               points={`${cx},${cy - size - 1} ${cx - size - 1},${cy + size} ${cx + size + 1},${cy + size}`}
                               fill={fill}
                               stroke={dotStroke}
-                              strokeWidth={1}
+                              strokeWidth={1.2}
                             />
                           )}
                           {p.category === "Cores" && (
@@ -354,7 +350,7 @@ export const AshbyParetoChart = memo(function AshbyParetoChart({
                               points={`${cx},${cy - size - 1} ${cx + size + 1},${cy} ${cx},${cy + size + 1} ${cx - size - 1},${cy}`}
                               fill={fill}
                               stroke={dotStroke}
-                              strokeWidth={1}
+                              strokeWidth={1.2}
                             />
                           )}
                           {p.category === "Ceramics" && (
@@ -375,10 +371,10 @@ export const AshbyParetoChart = memo(function AshbyParetoChart({
                           )}
                           {p.rank <= 3 && (
                             <text
-                              x={cx + 10}
+                              x={cx + 11}
                               y={cy + 3.5}
-                              fill={isDark ? "#F3F4F6" : "#0A0A0A"}
-                              fontSize={10}
+                              fill={isDark ? "#F1F5FB" : "#0B1324"}
+                              fontSize={10.5}
                               fontFamily="JetBrains Mono"
                               fontWeight={600}
                             >
@@ -405,64 +401,53 @@ interface TooltipProps {
   unit: string;
 }
 
-function MonochromeSpecTooltip({ active, payload, unit }: TooltipProps) {
+function SpecTooltip({ active, payload, unit }: TooltipProps) {
   if (!active || !payload || payload.length === 0) return null;
   const p = payload[0]?.payload;
   if (!p) return null;
 
   return (
-    <div className="w-72 rounded-[4px] border border-[#0A0A0A] bg-white p-3.5 shadow-[0_6px_20px_rgba(0,0,0,0.08)] dark:border-[#38BDF8]/50 dark:bg-[#13161B] dark:shadow-[0_10px_28px_rgba(0,0,0,0.5)]">
-      <div className="mb-2 flex items-start justify-between gap-2 border-b border-[#E4E4E7] pb-2 dark:border-[#282E38]">
+    <div className="w-72 rounded-[12px] border border-[var(--border-strong)] bg-[var(--bg-surface)] p-3.5 shadow-[0_16px_40px_rgba(0,0,0,0.45)]">
+      <div className="mb-2 flex items-start justify-between gap-2 border-b border-[var(--border-hairline)] pb-2">
         <div>
-          <div className="text-[12.5px] font-semibold leading-snug text-[#0A0A0A] dark:text-[#F3F4F6]">
+          <div className="text-[13px] font-semibold leading-snug text-[var(--ink-primary)]">
             #{String(p.rank).padStart(2, "0")} {p.name}
           </div>
-          <div className="font-mono-num mt-0.5 text-[10.5px] text-[#71717A] dark:text-[#9AA0AB]">
+          <div className="font-mono-num mt-0.5 text-[10.5px] text-[var(--ink-muted)]">
             {p.category} · {p.conductive ? "Conductive" : "RF-Safe"}
           </div>
         </div>
         {p.isPareto && (
-          <span className="font-mono-num shrink-0 rounded-[3px] border border-[#0A0A0A] px-1.5 py-0.5 text-[9.5px] font-medium text-[#0A0A0A] dark:border-[#FF4D00] dark:text-[#FF7A40]">
+          <span className="font-mono-num shrink-0 rounded-full bg-[var(--signal-amber)]/15 px-2 py-0.5 text-[10px] font-semibold text-[var(--signal-amber)]">
             Pareto
           </span>
         )}
       </div>
 
       <div className="font-mono-num grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
-        <span className="text-[#71717A] dark:text-[#9AA0AB]">TOPSIS C_i:</span>
-        <span className="text-right font-semibold text-[#0A0A0A] dark:text-[#F3F4F6]">
+        <span className="text-[var(--ink-muted)]">TOPSIS C_i</span>
+        <span className="text-right font-semibold text-[var(--accent)]">
           {p.topsisScore.toFixed(4)}
         </span>
-
-        <span className="text-[#71717A] dark:text-[#9AA0AB]">Ashby Index:</span>
-        <span className="text-right font-semibold text-[#0A0A0A] dark:text-[#F3F4F6]">
+        <span className="text-[var(--ink-muted)]">Ashby Index</span>
+        <span className="text-right font-semibold text-[var(--ink-primary)]">
           {p.ashby.toFixed(2)} {unit.split(" ")[0]}
         </span>
-
-        <span className="text-[#71717A] dark:text-[#9AA0AB]">Unit Cost:</span>
-        <span className="text-right text-[#0A0A0A] dark:text-[#F3F4F6]">
+        <span className="text-[var(--ink-muted)]">Unit Cost</span>
+        <span className="text-right text-[var(--ink-primary)]">
           ₹{p.cost.toLocaleString("en-IN")}/kg
         </span>
-
-        <span className="text-[#71717A] dark:text-[#9AA0AB]">Density (ρ):</span>
-        <span className="text-right text-[#0A0A0A] dark:text-[#F3F4F6]">{p.density} g/cm³</span>
-
-        <span className="text-[#71717A] dark:text-[#9AA0AB]">Yield / E:</span>
-        <span className="text-right text-[#0A0A0A] dark:text-[#F3F4F6]">
+        <span className="text-[var(--ink-muted)]">Density (ρ)</span>
+        <span className="text-right text-[var(--ink-primary)]">
+          {p.density} g/cm³
+        </span>
+        <span className="text-[var(--ink-muted)]">Yield / E</span>
+        <span className="text-right text-[var(--ink-primary)]">
           {p.yieldStrength} MPa · {p.modulus} GPa
         </span>
-
-        <span className="text-[#71717A] dark:text-[#9AA0AB]">Max Temp:</span>
-        <span className="text-right text-[#0A0A0A] dark:text-[#F3F4F6]">{p.maxTemp} °C</span>
-
-        <span className="text-[#71717A] dark:text-[#9AA0AB]">K_Ic / Elong:</span>
-        <span className="text-right text-[#0A0A0A] dark:text-[#F3F4F6]">
-          {p.kic} MPa√m · {p.elongation}%
-        </span>
-
-        <span className="text-[#71717A] dark:text-[#9AA0AB]">σ_e / Thermal k:</span>
-        <span className="text-right text-[#0A0A0A] dark:text-[#F3F4F6]">
-          {p.elecCond} MS/m · {p.thermCond} W/m·K
+        <span className="text-[var(--ink-muted)]">Max Temp</span>
+        <span className="text-right text-[var(--ink-primary)]">
+          {p.maxTemp} °C
         </span>
       </div>
     </div>
