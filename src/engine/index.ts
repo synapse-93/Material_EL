@@ -19,6 +19,7 @@ export {
   profileToFeaGeometry,
   runClosedFormFea,
   type ClosedFormEquation,
+  type ConductivityTempPoint,
   type ElectricalConductorTelemetry,
   type FailureMode,
   type FeaGeometryMode,

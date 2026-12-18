@@ -386,10 +386,10 @@ export function ControlRail({
             <div className="flex items-start gap-2 text-[var(--ink-primary)]">
               <span className="font-mono-num mt-0.5 shrink-0 rounded-full bg-[var(--accent)] px-2 py-0.5 text-[10px] font-bold text-[var(--accent-ink)]">
                 {parseNote.ai_status === "live"
-                  ? "Gemini 3.5"
+                  ? "AeroMat AI"
                   : parseNote.ai_status === "fallback_error"
-                    ? "Fallback"
-                    : "Local"}
+                    ? "AeroMat Engine"
+                    : "Deterministic"}
               </span>
               <span className="leading-snug text-[var(--ink-primary)]">
                 {parseNote.reasoning}

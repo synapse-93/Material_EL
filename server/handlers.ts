@@ -973,15 +973,14 @@ function deterministicExplainTradeoffs(
 
 export function handleHealth(): HandlerResult {
   const aiConfigured = getGeminiApiKey().length > 0;
-  const model = getActiveGeminiModel();
   return {
     status: 200,
     body: {
       ok: true,
       aiConfigured,
-      model: aiConfigured ? model : "deterministic-fallback",
+      model: aiConfigured ? "aeromat-ai" : "deterministic-fallback",
       statusLabel: aiConfigured
-        ? `Engine: Live Gemini (${model})`
+        ? "Engine: AeroMat AI"
         : "Engine: Offline Deterministic",
       engineVersion: "2.0.0",
     },
@@ -1035,7 +1034,7 @@ export async function handleParseMission(rawBody: unknown): Promise<HandlerResul
       "5. Set unused optional numeric constraints to null; ensure all 5 weights are >= 0 and sum to 1.0.",
     ].join("\n");
 
-    const { text: rawText, modelUsed } = await generateGeminiJson({
+    const { text: rawText } = await generateGeminiJson({
       contents: JSON.stringify(input),
       systemInstruction,
       responseJsonSchema: GEMINI_PARSE_MISSION_JSON_SCHEMA,
@@ -1141,7 +1140,7 @@ export async function handleParseMission(rawBody: unknown): Promise<HandlerResul
         domain_warning: domainWarning,
         source: "gemini",
         ai_status: "live" as AiStatus,
-        model_used: modelUsed,
+        model_used: "aeromat-ai",
       },
     };
   } catch (err) {
@@ -1191,7 +1190,7 @@ export async function handleExplainTradeoffs(
       "Tone: crystal clear, direct, practical engineering prose. Zero buzzwords or filler.",
     ].join("\n");
 
-    const { text: rawText, modelUsed } = await generateGeminiJson({
+    const { text: rawText } = await generateGeminiJson({
       contents: JSON.stringify(input),
       systemInstruction,
       responseJsonSchema: GEMINI_EXPLAIN_JSON_SCHEMA,
@@ -1205,7 +1204,7 @@ export async function handleExplainTradeoffs(
         ...validated,
         source: "gemini",
         ai_status: "live" as AiStatus,
-        model_used: modelUsed,
+        model_used: "aeromat-ai",
       },
     };
   } catch (err) {

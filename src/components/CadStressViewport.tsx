@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef } from "react";
 import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { RotateCcw } from "lucide-react";
 import type {
   Hex8ScaledEvaluation,
@@ -118,21 +119,56 @@ export const CadStressViewport = memo(function CadStressViewport({
     renderer.domElement.style.height = "100%";
     renderer.domElement.style.display = "block";
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.12;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
 
-    // Calibration studio lighting
-    scene.add(new THREE.HemisphereLight(0xf1f5f9, 0x1e2430, 0.85));
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.45);
-    keyLight.position.set(5.5, 7.5, 6.0);
+    // Photorealistic studio softbox IBL reflection map
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    const envTarget = pmrem.fromScene(roomEnv, 0.04);
+    scene.environment = envTarget.texture;
+    roomEnv.dispose();
+    pmrem.dispose();
+
+    // Multi-point KeyShot-style calibration studio lighting + soft contact shadow
+    scene.add(new THREE.HemisphereLight(0xf0f9ff, 0x0f172a, 0.65));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.55);
+    keyLight.position.set(5.5, 8.5, 6.0);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.width = 1024;
+    keyLight.shadow.mapSize.height = 1024;
+    keyLight.shadow.camera.near = 1;
+    keyLight.shadow.camera.far = 26;
+    keyLight.shadow.camera.left = -4.5;
+    keyLight.shadow.camera.right = 4.5;
+    keyLight.shadow.camera.top = 4.5;
+    keyLight.shadow.camera.bottom = -4.5;
+    keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.72);
-    rimLight.position.set(-6.0, 3.0, -5.0);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.85);
+    rimLight.position.set(-6.0, 3.5, -5.5);
     scene.add(rimLight);
 
-    // Precision drafting floor grid
+    const bounceLight = new THREE.DirectionalLight(0xfde68a, 0.35);
+    bounceLight.position.set(2.0, -5.0, 3.0);
+    scene.add(bounceLight);
+
+    // Soft shadow-catching studio floor + precision reference grid
+    const shadowFloorGeo = new THREE.PlaneGeometry(16, 16);
+    const shadowFloorMat = new THREE.ShadowMaterial({
+      color: 0x000000,
+      opacity: 0.42,
+    });
+    const shadowFloor = new THREE.Mesh(shadowFloorGeo, shadowFloorMat);
+    shadowFloor.rotation.x = -Math.PI / 2;
+    shadowFloor.position.y = -1.64;
+    shadowFloor.receiveShadow = true;
+    scene.add(shadowFloor);
+
     const grid = new THREE.GridHelper(12, 24, 0x1e3a5f, 0x0f1a2d);
     grid.position.y = -1.65;
     scene.add(grid);
@@ -393,6 +429,9 @@ export const CadStressViewport = memo(function CadStressViewport({
       hoverMat.dispose();
       beaconGeo.dispose();
       beaconMat.dispose();
+      shadowFloorGeo.dispose();
+      shadowFloorMat.dispose();
+      envTarget.dispose();
       renderer.dispose();
       sceneRefs.current = null;
     };
@@ -438,10 +477,13 @@ export const CadStressViewport = memo(function CadStressViewport({
     geom.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     geom.computeVertexNormals();
 
-    const mat = new THREE.MeshStandardMaterial({
+    const mat = new THREE.MeshPhysicalMaterial({
       vertexColors: true,
-      roughness: 0.42,
-      metalness: 0.2,
+      roughness: 0.28,
+      metalness: 0.24,
+      clearcoat: 0.42,
+      clearcoatRoughness: 0.22,
+      envMapIntensity: 1.05,
       side: THREE.DoubleSide,
       polygonOffset: true,
       polygonOffsetFactor: 1,
@@ -449,6 +491,8 @@ export const CadStressViewport = memo(function CadStressViewport({
     });
 
     const mesh = new THREE.Mesh(geom, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     state.meshGroup.add(mesh);
     state.surfaceMesh = mesh;
     state.requestRender();

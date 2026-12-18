@@ -252,7 +252,7 @@ export function LandingPage({
                 <span>·</span>
                 <span>2×2×2 Gauss Hex8 FEA</span>
                 <span>·</span>
-                <span>Live Gemini 3.5</span>
+                <span>AeroMat AI</span>
               </div>
             </div>
           </div>
@@ -366,7 +366,7 @@ export function LandingPage({
               <ArchitectureRow
                 icon={<Cpu className="h-5 w-5 text-[var(--accent)]" />}
                 title="First-Principles Query Translation"
-                detail="Gemini 3.5 translates plain-English briefs into structured Ashby indices (mass-normalized or cost-normalized), family screening gates, and weight vectors validated by Zod."
+                detail="AeroMat AI translates plain-English briefs into structured Ashby indices (mass-normalized or cost-normalized), family screening gates, and weight vectors validated by strict schemas."
               />
               <ArchitectureRow
                 icon={<Layers className="h-5 w-5 text-[var(--accent)]" />}

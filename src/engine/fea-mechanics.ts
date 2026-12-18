@@ -30,15 +30,26 @@ export interface StressStrainPoint {
   stress_mpa: number;
 }
 
+export interface ConductivityTempPoint {
+  temp_c: number;
+  conductivity_ms_m: number;
+  joule_loss_w: number;
+}
+
 export interface ElectricalConductorTelemetry {
   power_w: number;
   voltage_v: number;
   current_a: number;
   length_mm: number;
+  base_conductivity_ms_m: number;
+  effective_conductivity_ms_m: number;
+  conductivity_change_pct: number;
+  temp_coeff_alpha_per_k: number;
   resistance_ohm: number;
   joule_loss_w: number;
   voltage_drop_v: number;
   efficiency_pct: number;
+  conductivity_vs_temp_curve: ConductivityTempPoint[];
 }
 
 export interface ClosedFormEquation {
@@ -613,8 +624,28 @@ export function runClosedFormFea(input: FeaInput): FeaResult {
     I = (Math.PI / 64) * Math.pow(D, 4);
     massG = (material.density_g_cm3 / 1000) * A * L;
 
-    const tempRatio = 1 + 0.0039 * Math.max(0, T - 20);
-    const sigmaEffMsM = material.electrical_conductivity_ms_m / tempRatio;
+    // Material-specific temperature coefficient of resistivity α (1/K)
+    const alphaPerK =
+      material.id.startsWith("cu_")
+        ? 0.00393
+        : material.id.startsWith("al_")
+          ? 0.00403
+          : material.id.startsWith("brass_")
+            ? 0.0015
+            : material.category === "Composites"
+              ? -0.0005
+              : 0.0035;
+
+    const baseSigmaMsM = material.electrical_conductivity_ms_m;
+    const sigmaAtTemp = (tempC: number): number => {
+      if (baseSigmaMsM <= 0) return 0;
+      const denom = Math.max(0.25, 1 + alphaPerK * (tempC - 20));
+      return baseSigmaMsM / denom;
+    };
+
+    const sigmaEffMsM = sigmaAtTemp(T);
+    const conductivityChangePct =
+      baseSigmaMsM > 1e-6 ? ((sigmaEffMsM - baseSigmaMsM) / baseSigmaMsM) * 100 : 0;
 
     const resistanceOhm =
       sigmaEffMsM > 1e-6 ? L / (sigmaEffMsM * 1000 * A) : 1e6;
@@ -625,15 +656,32 @@ export function runClosedFormFea(input: FeaInput): FeaResult {
       Math.min(100, ((powerW - jouleLossW) / powerW) * 100)
     );
 
+    const condCurve: ConductivityTempPoint[] = [];
+    for (let tc = 25; tc <= 280; tc += 15) {
+      const sT = sigmaAtTemp(tc);
+      const rT = sT > 1e-6 ? L / (sT * 1000 * A) : 1e6;
+      const pT = Math.min(powerW * 4, currentA * currentA * rT);
+      condCurve.push({
+        temp_c: tc,
+        conductivity_ms_m: Number(sT.toFixed(3)),
+        joule_loss_w: Number(pT.toFixed(3)),
+      });
+    }
+
     electrical = {
       power_w: powerW,
       voltage_v: voltageV,
       current_a: Number(currentA.toFixed(2)),
       length_mm: L,
+      base_conductivity_ms_m: Number(baseSigmaMsM.toFixed(3)),
+      effective_conductivity_ms_m: Number(sigmaEffMsM.toFixed(3)),
+      conductivity_change_pct: Number(conductivityChangePct.toFixed(1)),
+      temp_coeff_alpha_per_k: alphaPerK,
       resistance_ohm: Number(resistanceOhm.toFixed(5)),
       joule_loss_w: Number(jouleLossW.toFixed(3)),
       voltage_drop_v: Number(voltageDropV.toFixed(4)),
       efficiency_pct: Number(efficiencyPct.toFixed(2)),
+      conductivity_vs_temp_curve: condCurve,
     };
 
     const span = 120;

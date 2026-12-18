@@ -19,6 +19,7 @@ import {
   Pause,
   Play,
   RotateCcw,
+  Zap,
 } from "lucide-react";
 import {
   BUILTIN_GEOMETRIES,
@@ -176,6 +177,18 @@ export function StressLabSection({
 
   const opPointA = evalBayA?.operatingPoint ?? analyticalBayA.operating_point;
   const opPointB = evalBayB?.operatingPoint ?? analyticalBayB.operating_point;
+
+  // Temperature-dependent Electrical Conductivity curve σ_e(T) for 230W Cable mode
+  const condTempData = useMemo(() => {
+    const eA = analyticalBayA.electrical;
+    const eB = analyticalBayB.electrical;
+    if (!eA || !eB) return [];
+    return eA.conductivity_vs_temp_curve.map((pt, idx) => ({
+      temp_c: pt.temp_c,
+      bayA: pt.conductivity_ms_m,
+      bayB: eB.conductivity_vs_temp_curve[idx]?.conductivity_ms_m ?? 0,
+    }));
+  }, [analyticalBayA.electrical, analyticalBayB.electrical]);
 
   const massA = evalBayA?.partMassG ?? analyticalBayA.mass_g;
   const massB = evalBayB?.partMassG ?? analyticalBayB.mass_g;
@@ -731,29 +744,226 @@ export function StressLabSection({
 
           {analyticalBayA.electrical && analyticalBayB.electrical && (
             <div className="mt-3 rounded-[10px] border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-3 py-2.5 font-mono-num text-[11px]">
-              <div className="font-semibold text-[var(--accent)]">
-                230W Cable Joule Loss (20V / 11.5A · 1m)
+              <div className="flex items-center justify-between font-semibold text-[var(--accent)]">
+                <span>230W Cable @ {operatingTempC} °C (20V / 11.5A)</span>
+                <span>σ_e(T) = σ₀ / [1 + α(T − 20)]</span>
               </div>
-              <div className="mt-1 grid grid-cols-2 gap-2 text-[var(--ink-primary)]">
+              <div className="mt-1.5 grid grid-cols-2 gap-2 text-[var(--ink-primary)]">
                 <div>
                   <span className="text-[var(--ink-secondary)]">Bay A: </span>
                   <strong>
-                    {analyticalBayA.electrical.joule_loss_w.toFixed(2)} W
+                    {analyticalBayA.electrical.effective_conductivity_ms_m.toFixed(1)} MS/m
                   </strong>{" "}
-                  ({analyticalBayA.electrical.voltage_drop_v.toFixed(2)} V)
+                  ({analyticalBayA.electrical.joule_loss_w.toFixed(2)} W)
                 </div>
                 <div>
                   <span className="text-[var(--ink-secondary)]">Bay B: </span>
                   <strong>
-                    {analyticalBayB.electrical.joule_loss_w.toFixed(2)} W
+                    {analyticalBayB.electrical.effective_conductivity_ms_m.toFixed(1)} MS/m
                   </strong>{" "}
-                  ({analyticalBayB.electrical.voltage_drop_v.toFixed(2)} V)
+                  ({analyticalBayB.electrical.joule_loss_w.toFixed(2)} W)
                 </div>
               </div>
             </div>
           )}
         </div>
       </div>
+
+      {/* Dedicated Live Thermal–Electrical Conductivity Panel (230W Cable Mode) */}
+      {analyticalBayA.electrical &&
+        analyticalBayB.electrical &&
+        condTempData.length > 0 && (
+          <div className="grid grid-cols-1 gap-4 rounded-[12px] border border-[rgba(148,179,224,0.16)] bg-[#050810] p-4 text-[#F1F5FB] xl:grid-cols-12">
+            {/* Left: Live Conductivity vs. Temperature Curve */}
+            <div className="xl:col-span-7">
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Zap className="h-4 w-4 text-[#22D3EE]" />
+                  <h3 className="font-display text-[14px] font-semibold text-white">
+                    Electrical Conductivity vs. Temperature — σ_e(T)
+                  </h3>
+                </div>
+                <span className="font-mono-num rounded-full bg-white/10 px-2.5 py-0.5 text-[10.5px] text-[#67E8F9]">
+                  T_op = {operatingTempC} °C
+                </span>
+              </div>
+
+              <div className="h-[180px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart
+                    data={condTempData}
+                    margin={{ top: 8, right: 18, bottom: 14, left: 0 }}
+                  >
+                    <CartesianGrid stroke="#162036" strokeDasharray="3 3" />
+                    <XAxis
+                      dataKey="temp_c"
+                      type="number"
+                      domain={[25, 280]}
+                      tick={{
+                        fill: "#94A3B8",
+                        fontSize: 10.5,
+                        fontFamily: "JetBrains Mono",
+                      }}
+                      stroke="#1E293B"
+                      label={{
+                        value: "Operating Temp T (°C)",
+                        position: "insideBottomRight",
+                        offset: -4,
+                        fill: "#94A3B8",
+                        fontSize: 10.5,
+                        fontFamily: "JetBrains Mono",
+                      }}
+                    />
+                    <YAxis
+                      tick={{
+                        fill: "#94A3B8",
+                        fontSize: 10.5,
+                        fontFamily: "JetBrains Mono",
+                      }}
+                      stroke="#1E293B"
+                      width={46}
+                      label={{
+                        value: "σ_e (MS/m)",
+                        angle: -90,
+                        position: "insideLeft",
+                        fill: "#94A3B8",
+                        fontSize: 10,
+                        fontFamily: "JetBrains Mono",
+                      }}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "#0C1220",
+                        border: "1px solid rgba(148,179,224,0.25)",
+                        borderRadius: "8px",
+                        fontSize: "11.5px",
+                        fontFamily: "JetBrains Mono",
+                        color: "#F1F5FB",
+                      }}
+                      formatter={(value: unknown, name: unknown) => [
+                        `${Number(value).toFixed(2)} MS/m`,
+                        name === "bayA" ? bayAMaterial.name : bayBMaterial.name,
+                      ]}
+                      labelFormatter={(l: unknown) => `Temperature = ${l} °C`}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="bayA"
+                      stroke="#22D3EE"
+                      strokeWidth={2.2}
+                      dot={false}
+                      isAnimationActive={false}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="bayB"
+                      stroke="#F59E0B"
+                      strokeWidth={2.2}
+                      dot={false}
+                      isAnimationActive={false}
+                    />
+                    <ReferenceDot
+                      x={operatingTempC}
+                      y={analyticalBayA.electrical.effective_conductivity_ms_m}
+                      r={5.5}
+                      fill="#22D3EE"
+                      stroke="#FFFFFF"
+                      strokeWidth={1.5}
+                    />
+                    <ReferenceDot
+                      x={operatingTempC}
+                      y={analyticalBayB.electrical.effective_conductivity_ms_m}
+                      r={5.5}
+                      fill="#F59E0B"
+                      stroke="#FFFFFF"
+                      strokeWidth={1.5}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            {/* Right: Live Bay A vs Bay B Thermal Conductivity & Joule Telemetry */}
+            <div className="flex flex-col justify-center gap-2.5 xl:col-span-5">
+              {[
+                {
+                  bay: "Bay A",
+                  accent: "#22D3EE",
+                  mat: bayAMaterial,
+                  elec: analyticalBayA.electrical,
+                },
+                {
+                  bay: "Bay B",
+                  accent: "#F59E0B",
+                  mat: bayBMaterial,
+                  elec: analyticalBayB.electrical,
+                },
+              ].map(({ bay, accent, mat, elec }) => (
+                <div
+                  key={bay}
+                  className="rounded-[10px] border border-white/10 bg-[#0C1220] p-3 font-mono-num"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 truncate text-[11.5px] font-semibold text-white">
+                      <span
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: accent }}
+                      />
+                      {bay}: {mat.name}
+                    </span>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        elec.conductivity_change_pct < -15
+                          ? "bg-[#F43F5E]/20 text-[#FDA4AF]"
+                          : elec.conductivity_change_pct < 0
+                            ? "bg-[#F59E0B]/20 text-[#FCD34D]"
+                            : "bg-white/10 text-[#94A3B8]"
+                      }`}
+                    >
+                      {elec.conductivity_change_pct >= 0 ? "+" : ""}
+                      {elec.conductivity_change_pct.toFixed(1)}% vs 20 °C
+                    </span>
+                  </div>
+
+                  <div className="mt-2 grid grid-cols-4 gap-2 text-[11px]">
+                    <div>
+                      <div className="text-[9.5px] text-[#64748B]">σ_e(T)</div>
+                      <div className="font-bold text-white">
+                        {elec.effective_conductivity_ms_m.toFixed(1)} MS/m
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[9.5px] text-[#64748B]">R(T)</div>
+                      <div className="font-semibold text-[#CBD5E1]">
+                        {elec.resistance_ohm < 1
+                          ? `${(elec.resistance_ohm * 1000).toFixed(2)} mΩ`
+                          : `${elec.resistance_ohm.toFixed(2)} Ω`}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[9.5px] text-[#64748B]">I²R Loss</div>
+                      <div
+                        className={`font-bold ${
+                          elec.joule_loss_w > 10
+                            ? "text-[#FDA4AF]"
+                            : "text-[#34D399]"
+                        }`}
+                      >
+                        {elec.joule_loss_w.toFixed(2)} W
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[9.5px] text-[#64748B]">ΔV Drop</div>
+                      <div className="font-semibold text-[#CBD5E1]">
+                        {(elec.voltage_drop_v * 1000).toFixed(0)} mV
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
     </section>
   );
 }

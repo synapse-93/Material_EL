@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
 /**
  * Interactive 3D WebGL Hero Sculpture for the AeroMat Landing Page.
@@ -36,6 +37,14 @@ export function HeroShowcaseCanvas() {
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
 
+    // Photorealistic studio environment reflections
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    const envTarget = pmrem.fromScene(roomEnv, 0.04);
+    scene.environment = envTarget.texture;
+    roomEnv.dispose();
+    pmrem.dispose();
+
     // Studio photonic lighting
     scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x0f172a, 0.9));
     const key = new THREE.DirectionalLight(0xffffff, 1.8);
@@ -61,10 +70,13 @@ export function HeroShowcaseCanvas() {
     const colors = new Float32Array(pos.count * 3);
     knotGeo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
 
-    const knotMat = new THREE.MeshStandardMaterial({
+    const knotMat = new THREE.MeshPhysicalMaterial({
       vertexColors: true,
-      roughness: 0.28,
-      metalness: 0.35,
+      roughness: 0.2,
+      metalness: 0.38,
+      clearcoat: 0.7,
+      clearcoatRoughness: 0.14,
+      envMapIntensity: 1.25,
     });
     const knotMesh = new THREE.Mesh(knotGeo, knotMat);
     rig.add(knotMesh);
@@ -192,6 +204,7 @@ export function HeroShowcaseCanvas() {
       ringGeo.dispose();
       ringMat.dispose();
       (ringB.material as THREE.Material).dispose();
+      envTarget.dispose();
       renderer.dispose();
     };
   }, []);
